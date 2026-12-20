@@ -38,3 +38,4 @@ Optimize the Rust `aps` CLI according to the requested changes.
 19. [x] Rename the root alias launcher to `aps launch <name>` and update generated shell aliases and help text.
 20. [x] Clarify `launch` help with the `<ALIAS>` argument name and alias-home behavior.
 21. [x] Avoid clearing the primary terminal after leaving the resume picker alternate screen.
+22. [x] Keep provider add form open on validation errors and save only after all checks pass.

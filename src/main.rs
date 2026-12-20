@@ -160,56 +160,17 @@ fn dispatch(cmd: CodexCommand, store: &mut Store, home: Option<&Path>) -> Result
 fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Result<u8> {
     match cmd {
         ProviderCommand::Add => {
-            let Some(values) = tui::form(
+            let Some(values) = tui::form_with_validation(
                 "Add Codex provider",
                 &["Name", "ID (optional)", "Base URL", "API Key"],
                 &[false, false, false, true],
                 &[String::new(), String::new(), String::new(), String::new()],
+                |values| build_codex_provider(values, store, home).map(|_| ()),
             )?
             else {
                 return Ok(0);
             };
-            let name = values[0].trim().to_string();
-            if name.is_empty() {
-                bail!("provider name cannot be empty");
-            }
-            let id = if values[1].trim().is_empty() {
-                normalized_id(&name)
-            } else {
-                values[1].trim().to_lowercase()
-            };
-            if id.is_empty() {
-                bail!("enter an ID for names that cannot be converted automatically");
-            }
-            validate_id(&id)?;
-            if ["openai", "ollama", "lmstudio"].contains(&id.as_str()) {
-                bail!("`{id}` is reserved by Codex and cannot be overridden");
-            }
-            let base_url = values[2].trim().to_string();
-            let api_key = values[3].clone();
-            if base_url.is_empty() || api_key.is_empty() {
-                bail!("Base URL and API Key are required");
-            }
-            if store
-                .providers
-                .iter()
-                .any(|p| p.agent == "codex" && p.id == id)
-            {
-                bail!("Codex provider ID already exists: {id}");
-            }
-            if codex_provider_config_exists(home, &id)? {
-                bail!(
-                    "Codex config already has a provider named `{id}`; choose a different ID to avoid overwriting it"
-                );
-            }
-            let p = Provider {
-                agent: "codex".to_string(),
-                id,
-                name,
-                base_url,
-                api_key,
-                extra: BTreeMap::new(),
-            };
+            let p = build_codex_provider(&values, store, home)?;
             store.providers.push(p.clone());
             if let Err(error) = save_store(store) {
                 store.providers.pop();
@@ -326,6 +287,54 @@ fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Res
         }
     }
 }
+
+fn build_codex_provider(values: &[String], store: &Store, home: Option<&Path>) -> Result<Provider> {
+    if values.len() < 4 {
+        bail!("provider form is missing fields");
+    }
+    let name = values[0].trim().to_string();
+    if name.is_empty() {
+        bail!("provider name cannot be empty");
+    }
+    let id = if values[1].trim().is_empty() {
+        normalized_id(&name)
+    } else {
+        values[1].trim().to_lowercase()
+    };
+    if id.is_empty() {
+        bail!("enter an ID for names that cannot be converted automatically");
+    }
+    validate_id(&id)?;
+    if ["openai", "ollama", "lmstudio"].contains(&id.as_str()) {
+        bail!("`{id}` is reserved by Codex and cannot be overridden");
+    }
+    let base_url = values[2].trim().to_string();
+    let api_key = values[3].clone();
+    if base_url.is_empty() || api_key.is_empty() {
+        bail!("Base URL and API Key are required");
+    }
+    if store
+        .providers
+        .iter()
+        .any(|provider| provider.agent == "codex" && provider.id == id)
+    {
+        bail!("Codex provider ID already exists: {id}");
+    }
+    if codex_provider_config_exists(home, &id)? {
+        bail!(
+            "Codex config already has a provider named `{id}`; choose a different ID to avoid overwriting it"
+        );
+    }
+    Ok(Provider {
+        agent: "codex".to_string(),
+        id,
+        name,
+        base_url,
+        api_key,
+        extra: BTreeMap::new(),
+    })
+}
+
 fn choose_provider(store: &Store) -> Result<Provider> {
     let providers: Vec<_> = store
         .providers

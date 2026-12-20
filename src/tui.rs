@@ -40,6 +40,19 @@ pub fn form(
     secrets: &[bool],
     defaults: &[String],
 ) -> Result<Option<Vec<String>>> {
+    form_with_validation(title, labels, secrets, defaults, |_| Ok(()))
+}
+
+pub fn form_with_validation<F>(
+    title: &str,
+    labels: &[&str],
+    secrets: &[bool],
+    defaults: &[String],
+    validate: F,
+) -> Result<Option<Vec<String>>>
+where
+    F: Fn(&[String]) -> Result<()>,
+{
     let _guard = TerminalGuard::enter()?;
     let mut values: Vec<Vec<char>> = labels
         .iter()
@@ -56,6 +69,7 @@ pub fn form(
     let mut cursors: Vec<usize> = values.iter().map(Vec::len).collect();
     let mut focus = 0usize;
     let mut frame = DrawState::default();
+    let mut validation_error: Option<String> = None;
     loop {
         let mut lines = vec![
             title.to_string(),
@@ -63,6 +77,9 @@ pub fn form(
             "Use ↑/↓ or Tab to move. ←/→ moves the text cursor. Enter advances.".into(),
         ];
         lines.push("Ctrl+S saves · Esc cancels".into());
+        if let Some(error) = &validation_error {
+            lines.push(format!("Validation failed: {error}"));
+        }
         for (i, label) in labels.iter().enumerate() {
             let rendered: Vec<char> = if secrets.get(i).copied().unwrap_or(false) {
                 vec!['•'; values[i].len()]
@@ -111,22 +128,20 @@ pub fn form(
                 KeyCode::Up => focus = focus.saturating_sub(1),
                 KeyCode::Down => focus = (focus + 1).min(labels.len() + 1),
                 KeyCode::Enter if focus == labels.len() => {
-                    return Ok(Some(
-                        values
-                            .into_iter()
-                            .map(|v| v.into_iter().collect())
-                            .collect(),
-                    ));
+                    let submitted = collect_form_values(&values);
+                    match validate(&submitted) {
+                        Ok(()) => return Ok(Some(submitted)),
+                        Err(error) => validation_error = Some(format!("{error:#}")),
+                    }
                 }
                 KeyCode::Enter if focus == labels.len() + 1 => return Ok(None),
                 KeyCode::Enter => focus = (focus + 1).min(labels.len()),
                 KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                    return Ok(Some(
-                        values
-                            .into_iter()
-                            .map(|v| v.into_iter().collect())
-                            .collect(),
-                    ));
+                    let submitted = collect_form_values(&values);
+                    match validate(&submitted) {
+                        Ok(()) => return Ok(Some(submitted)),
+                        Err(error) => validation_error = Some(format!("{error:#}")),
+                    }
                 }
                 KeyCode::Left if focus < labels.len() => {
                     cursors[focus] = cursors[focus].saturating_sub(1)
@@ -139,9 +154,11 @@ pub fn form(
                 KeyCode::Backspace if focus < labels.len() && cursors[focus] > 0 => {
                     cursors[focus] -= 1;
                     values[focus].remove(cursors[focus]);
+                    validation_error = None;
                 }
                 KeyCode::Delete if focus < labels.len() && cursors[focus] < values[focus].len() => {
                     values[focus].remove(cursors[focus]);
+                    validation_error = None;
                 }
                 KeyCode::Char(ch)
                     if focus < labels.len()
@@ -150,6 +167,7 @@ pub fn form(
                 {
                     values[focus].insert(cursors[focus], ch);
                     cursors[focus] += 1;
+                    validation_error = None;
                 }
                 _ => {}
             },
@@ -157,6 +175,10 @@ pub fn form(
             _ => {}
         }
     }
+}
+
+fn collect_form_values(values: &[Vec<char>]) -> Vec<String> {
+    values.iter().map(|value| value.iter().collect()).collect()
 }
 
 #[derive(Clone)]

@@ -22,7 +22,7 @@ aps codex provider use <id>
 
 Short forms are `aps codex add`, `aps codex list`, `aps codex remove <id>`, and `aps codex use [id]`. APS records providers and aliases in `~/.aps/config.json`; Codex's own provider configuration and active-provider selection are written to the applicable `CODEX_HOME/config.toml`. `provider add` adds the provider's name and base URL there, and `provider use` also sets `model_provider` and writes the API key to `model_providers.<id>.experimental_bearer_token`. Existing Codex TOML settings and comments are preserved. Provider listing includes API keys and marks the provider selected in that Codex home with `*`; on Unix the APS config file is restricted to the current user.
 
-The provider add form is keyboard driven: Tab/Up/Down move between fields, Enter advances, and Ctrl+S saves. Leaving ID empty derives it from an ASCII name where possible. API key text is masked while editing.
+The provider add form is keyboard driven: Tab/Up/Down move between fields, Enter advances, and Ctrl+S saves. Validation errors stay in the form so you can correct fields without losing your input; nothing is written until validation passes. Leaving ID empty derives it from an ASCII name where possible. API key text is masked while editing.
 
 ## Sessions
 

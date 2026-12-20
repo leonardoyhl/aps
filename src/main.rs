@@ -10,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Parser)]
 #[command(name = "aps", version, about = "Agent Provider Switch for Codex")]
@@ -191,9 +192,26 @@ fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
                 println!("No providers configured.");
                 return Ok(0);
             }
+            let name_width = store
+                .providers
+                .iter()
+                .map(|provider| UnicodeWidthStr::width(provider.name.as_str()))
+                .max()
+                .unwrap_or(4)
+                .max(24);
+            let url_width = store
+                .providers
+                .iter()
+                .map(|provider| UnicodeWidthStr::width(provider.base_url.as_str()))
+                .max()
+                .unwrap_or(8)
+                .max(36);
             println!(
-                "{:<8} {:<20} {:<24} {:<36} API KEY",
-                "ACTIVE", "ID", "NAME", "BASE URL"
+                "{} {} {} {} API KEY",
+                display_pad("ACTIVE", 8),
+                display_pad("ID", 20),
+                display_pad("NAME", name_width),
+                display_pad("BASE URL", url_width)
             );
             for p in &store.providers {
                 let active = if store.current_provider.as_deref() == Some(p.id.as_str()) {
@@ -202,8 +220,12 @@ fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
                     ""
                 };
                 println!(
-                    "{:<8} {:<20} {:<24} {:<36} {}",
-                    active, p.id, p.name, p.base_url, p.api_key
+                    "{} {} {} {} {}",
+                    display_pad(active, 8),
+                    display_pad(&p.id, 20),
+                    display_pad(&p.name, name_width),
+                    display_pad(&p.base_url, url_width),
+                    p.api_key
                 );
             }
             Ok(0)
@@ -767,6 +789,11 @@ fn normalized_id(s: &str) -> String {
         String::new()
     }
 }
+fn display_pad(value: &str, width: usize) -> String {
+    let padding = width.saturating_sub(UnicodeWidthStr::width(value));
+    format!("{value}{}", " ".repeat(padding))
+}
+
 fn active_provider(store: &Store) -> Option<&Provider> {
     store
         .current_provider

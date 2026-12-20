@@ -5,7 +5,11 @@ use crossterm::{
     execute,
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use std::io::{self, Write};
+use std::{
+    io::{self, Write},
+    path::{Component, Path},
+};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 struct TerminalGuard;
 impl TerminalGuard {
@@ -183,7 +187,7 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
             .enumerate()
             .filter_map(|(i, s)| {
                 let cwd_ok = filters[0] == 1 || s.cwd == current_dir;
-                let status_ok = filters[1] == 2 || s.archived == (filters[1] == 1);
+                let status_ok = s.archived == (filters[1] == 1);
                 let query = search.to_lowercase();
                 let search_ok = query.is_empty()
                     || s.title.to_lowercase().contains(&query)
@@ -203,7 +207,7 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
         selected = selected.min(rows.len().saturating_sub(1));
         let filter_labels = [
             ["Cwd", "All"].as_slice(),
-            ["Active", "Archived", "All"].as_slice(),
+            ["Active", "Archived"].as_slice(),
             ["Updated", "Created"].as_slice(),
         ];
         let names = ["Filter", "Status", "Sort"];
@@ -243,23 +247,23 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
         if rows.is_empty() {
             lines.push("No sessions match the current filters.".into());
         } else {
+            let width = terminal::size()?.0 as usize;
+            let path_width = (width / 4).clamp(8, 32);
+            let title_width = width.saturating_sub(16 + path_width).max(10);
             lines.push(format!(
-                "TIME          SESSION NAME                                      PATH"
+                "  {} {} {}",
+                pad_display("TIME", 12),
+                pad_display("SESSION NAME", title_width),
+                "PATH"
             ));
             let start = selected.saturating_sub(visible.saturating_sub(1));
-            let width = terminal::size()?.0 as usize;
-            let title_width = (width / 3).clamp(18, 42);
-            let path_width = width.saturating_sub(title_width + 17).max(8);
             for (position, index) in rows.iter().enumerate().skip(start).take(visible) {
                 let s = &sessions[*index];
                 let mark = if position == selected { ">" } else { " " };
-                let title: String = s.title.chars().take(title_width).collect();
-                let path: String = s.cwd.chars().take(path_width).collect();
-                lines.push(format!(
-                    "{mark} {:<12} {:<title_width$} {path}",
-                    format_age(&s.updated),
-                    title
-                ));
+                let time = pad_display(&format_age(&s.updated), 12);
+                let title = pad_display(&truncate_display(&s.title, title_width), title_width);
+                let path = shorten_path(&s.cwd, path_width);
+                lines.push(format!("{mark} {time} {title} {path}"));
             }
             lines.push(String::new());
             lines.push(
@@ -347,6 +351,57 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
     }
 }
 
+fn display_width(text: &str) -> usize {
+    UnicodeWidthStr::width(text)
+}
+
+fn truncate_display(text: &str, width: usize) -> String {
+    if display_width(text) <= width {
+        return text.to_string();
+    }
+    if width == 0 {
+        return String::new();
+    }
+    let mut output = String::new();
+    let mut used = 0;
+    for ch in text.chars() {
+        let ch_width = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if used + ch_width > width.saturating_sub(1) {
+            break;
+        }
+        output.push(ch);
+        used += ch_width;
+    }
+    output.push('…');
+    output
+}
+
+fn pad_display(text: &str, width: usize) -> String {
+    let text = truncate_display(text, width);
+    let padding = width.saturating_sub(display_width(&text));
+    format!("{text}{}", " ".repeat(padding))
+}
+
+fn shorten_path(path: &str, width: usize) -> String {
+    let parts: Vec<String> = Path::new(path)
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect();
+    let tail = match parts.as_slice() {
+        [] => path.to_string(),
+        [last] => last.clone(),
+        _ => format!("{}/{}", parts[parts.len() - 2], parts[parts.len() - 1]),
+    };
+    if display_width(&tail) <= width {
+        tail
+    } else {
+        truncate_display(parts.last().map(String::as_str).unwrap_or(path), width)
+    }
+}
+
 #[derive(Default)]
 struct DrawState {
     previous: Vec<String>,
@@ -369,10 +424,7 @@ impl DrawState {
             }
             execute!(out, MoveTo(0, row as u16), Clear(ClearType::CurrentLine))?;
             if let Some(line) = line {
-                let clipped: String = line
-                    .chars()
-                    .take(width.saturating_sub(1) as usize)
-                    .collect();
+                let clipped = truncate_display(line, width.saturating_sub(1) as usize);
                 if line.starts_with("> ") {
                     execute!(
                         out,
@@ -383,7 +435,7 @@ impl DrawState {
                         }),
                         crossterm::style::SetForegroundColor(crossterm::style::Color::Black)
                     )?;
-                    write!(out, "{clipped:<padding$}", padding = width as usize)?;
+                    write!(out, "{clipped}")?;
                     execute!(out, crossterm::style::ResetColor)?;
                 } else {
                     write!(out, "{clipped}")?;

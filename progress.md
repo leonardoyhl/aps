@@ -20,3 +20,6 @@
 - `cargo check`, `cargo fmt --check`, and `git diff --check` passed.
 
 - Deduplicated rollout entries by session ID and filtered internal tool payloads/empty sessions from the picker.
+
+- Resume filters keep Cwd/All and Active/Archived only; paths show their final one or two components.
+- Selection highlighting now avoids character-count padding that could wrap wide glyphs into the next row.

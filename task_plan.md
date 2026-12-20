@@ -23,3 +23,5 @@ Optimize the Rust `aps` CLI according to the requested changes.
 9. [x] Reduce resume-picker flicker by repainting changed rows only.
 
 10. [x] Deduplicate sessions by ID and omit empty/internal-tool-only titles.
+
+11. [x] Keep Cwd/All, remove Status/All, shorten paths, and prevent row highlight wrapping.

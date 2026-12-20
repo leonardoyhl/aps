@@ -19,3 +19,6 @@
 
 - Some rollout JSONLs represent empty or agent-only threads; their first event can be an internal tool reply rather than a user-facing name. These are omitted when no canonical or human-readable title exists.
 - Duplicate rollout files with the same session ID are collapsed to one picker row.
+
+- Resume filters provide Cwd/All, Active/Archived, and Updated/Created; paths are shortened to final components.
+- Selection styling no longer pads rows by character count, avoiding terminal wrapping on wide glyphs.

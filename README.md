@@ -19,7 +19,9 @@ aps codex provider use            # interactive selection
 aps codex provider use <id>
 ```
 
-Short forms are `aps codex add`, `aps codex list`, and `aps codex use [id]`. Provider details are kept in the user config directory under `aps/config.json`; Provider listing includes API keys as requested; the config file is restricted to the current user on Unix. `aps` launches Codex with the selected provider's `OPENAI_BASE_URL` and `OPENAI_API_KEY` environment variables.
+Short forms are `aps codex add`, `aps codex list`, and `aps codex use [id]`. Provider details are stored in `~/.aps/config.json`. Existing configuration from `~/Library/Application Support/aps/config.json` (macOS) or the platform config directory is migrated on first access. Provider listing includes API keys and marks the active provider with `*`; on Unix the config file is restricted to the current user. `aps` launches Codex with the selected provider's `OPENAI_BASE_URL` and `OPENAI_API_KEY` environment variables.
+
+The provider add form is keyboard driven: Tab/Up/Down move between fields, Enter advances, and Ctrl+S saves. Leaving ID empty derives it from an ASCII name where possible. API key text is masked while editing.
 
 ## Sessions
 
@@ -27,7 +29,7 @@ Short forms are `aps codex add`, `aps codex list`, and `aps codex use [id]`. Pro
 aps codex session resume [session-id]
 ```
 
-With no ID, the interactive picker offers current-directory/all-directory, active/archived/all, and updated/created filters. For a session recorded with a different provider from the selected one, APS runs `codex fork <session-id>` under the selected provider. Otherwise it runs `codex resume <session-id>`.
+With no ID, a keyboard TUI supports Up/Down session selection, Tab to focus the Directory/Status/Sort filters, Left/Right to change a filter value, Enter to resume, and Esc to cancel. The filters are Cwd/All, Active/Archived/All, and Updated/Created. For a session recorded with a different provider from the selected one, APS runs `codex fork <session-id>` under the selected provider. Otherwise it runs `codex resume <session-id>`.
 
 ## Aliases / separate Codex homes
 
@@ -39,4 +41,4 @@ aps codex2 provider use <id>
 aps codex2 session resume
 ```
 
-Alias creation prompts for a name and home directory, creates that directory after confirmation, and offers to append an `aps alias <name>` shell alias to `~/.zshrc` or `~/.bashrc`. Separate homes keep Codex's own settings and sessions apart.
+Alias creation uses the same keyboard form for its name and home directory (blank HOME defaults to `~/.<alias-name>`), creates that directory after confirmation, and offers to append an `aps alias <name>` shell alias to `~/.zshrc` or `~/.bashrc`. Separate homes keep Codex's own settings and sessions apart.

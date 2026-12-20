@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
-use dialoguer::{Input, Password, Select};
+use dialoguer::Select;
+mod tui;
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs,
@@ -137,20 +138,38 @@ fn dispatch(cmd: CodexCommand, store: &mut Store, home: Option<&Path>) -> Result
 fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
     match cmd {
         ProviderCommand::Add => {
-            let name: String = Input::new().with_prompt("Provider name").interact_text()?;
-            let default = normalized_id(&name);
-            let id: String = Input::new()
-                .with_prompt("Provider ID")
-                .default(default)
-                .interact_text()?;
+            let Some(values) = tui::form(
+                "Add Codex provider",
+                &["Name", "ID (optional)", "Base URL", "API Key"],
+                &[false, false, false, true],
+                &[String::new(), String::new(), String::new(), String::new()],
+            )?
+            else {
+                return Ok(0);
+            };
+            let name = values[0].trim().to_string();
+            if name.is_empty() {
+                bail!("provider name cannot be empty");
+            }
+            let id = if values[1].trim().is_empty() {
+                normalized_id(&name)
+            } else {
+                values[1].trim().to_lowercase()
+            };
+            if id.is_empty() {
+                bail!("enter an ID for names that cannot be converted automatically");
+            }
             validate_id(&id)?;
-            let base_url: String = Input::new().with_prompt("Base URL").interact_text()?;
-            let api_key = Password::new().with_prompt("API Key").interact()?;
-            if store.providers.iter().any(|p| p.id == id.to_lowercase()) {
+            let base_url = values[2].trim().to_string();
+            let api_key = values[3].clone();
+            if base_url.is_empty() || api_key.is_empty() {
+                bail!("Base URL and API Key are required");
+            }
+            if store.providers.iter().any(|p| p.id == id) {
                 bail!("provider ID already exists: {id}");
             }
             store.providers.push(Provider {
-                id: id.to_lowercase(),
+                id,
                 name,
                 base_url,
                 api_key,
@@ -164,11 +183,19 @@ fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
                 println!("No providers configured.");
                 return Ok(0);
             }
-            println!("{:<20} {:<24} {:<36} API KEY", "ID", "NAME", "BASE URL");
+            println!(
+                "{:<8} {:<20} {:<24} {:<36} API KEY",
+                "ACTIVE", "ID", "NAME", "BASE URL"
+            );
             for p in &store.providers {
+                let active = if store.current_provider.as_deref() == Some(p.id.as_str()) {
+                    "*"
+                } else {
+                    ""
+                };
                 println!(
-                    "{:<20} {:<24} {:<36} {}",
-                    p.id, p.name, p.base_url, p.api_key
+                    "{:<8} {:<20} {:<24} {:<36} {}",
+                    active, p.id, p.name, p.base_url, p.api_key
                 );
             }
             Ok(0)
@@ -219,49 +246,22 @@ fn resume(session_id: Option<String>, store: &mut Store, home: Option<&Path>) ->
         if sessions.is_empty() {
             bail!("no Codex sessions found");
         }
-        let cwd_filter = Select::new()
-            .with_prompt("Directory")
-            .items(&["Current directory", "All directories"])
-            .default(0)
-            .interact()?;
-        let status_filter = Select::new()
-            .with_prompt("Status")
-            .items(&["Active", "Archived", "All"])
-            .default(0)
-            .interact()?;
-        let sort = Select::new()
-            .with_prompt("Sort by")
-            .items(&["Updated", "Created"])
-            .default(0)
-            .interact()?;
-        let cwd = env::current_dir()?.to_string_lossy().into_owned();
-        let mut filtered: Vec<_> = sessions
+        let choices: Vec<_> = sessions
             .iter()
-            .filter(|s| {
-                (cwd_filter == 1 || s.cwd == cwd)
-                    && (status_filter == 2 || s.archived == (status_filter == 1))
+            .map(|s| tui::SessionChoice {
+                id: s.id.clone(),
+                cwd: s.cwd.clone(),
+                updated: s.updated.clone(),
+                created: s.created.clone(),
+                archived: s.archived,
+                provider: s.provider.clone(),
             })
-            .cloned()
             .collect();
-        filtered.sort_by(|a, b| {
-            if sort == 0 {
-                b.updated.cmp(&a.updated)
-            } else {
-                b.created.cmp(&a.created)
-            }
-        });
-        if filtered.is_empty() {
-            bail!("no sessions match those filters");
-        }
-        let labels: Vec<_> = filtered
-            .iter()
-            .map(|s| format!("{}  {}  {}", s.id, s.updated, s.cwd))
-            .collect();
-        let i = Select::new()
-            .with_prompt("Select session")
-            .items(&labels)
-            .interact()?;
-        let s = &filtered[i];
+        let cwd = env::current_dir()?.to_string_lossy().into_owned();
+        let Some(i) = tui::session_picker(&choices, &cwd)? else {
+            return Ok(0);
+        };
+        let s = &sessions[i];
         (s.id.clone(), s.cwd.clone(), s.provider.clone())
     };
     let active = active_provider(store);
@@ -375,16 +375,24 @@ fn alias_cmd(cmd: AliasCommand, store: &mut Store) -> Result<u8> {
             Ok(0)
         }
         AliasCommand::Add => {
-            let name: String = Input::new().with_prompt("Alias name").interact_text()?;
+            let Some(values) = tui::form(
+                "Add Codex alias / separate home",
+                &["Alias name", "HOME (blank = ~/.<name>)"],
+                &[false, false],
+                &[String::new(), String::new()],
+            )?
+            else {
+                return Ok(0);
+            };
+            let name = values[0].trim().to_string();
             validate_alias(&name)?;
-            let default = dirs::home_dir()
-                .unwrap_or_default()
-                .join(format!(".{name}"));
-            let home_input: String = Input::new()
-                .with_prompt("Codex HOME directory")
-                .default(default.display().to_string())
-                .interact_text()?;
-            let home = PathBuf::from(home_input);
+            let home = if values[1].trim().is_empty() {
+                dirs::home_dir()
+                    .ok_or_else(|| anyhow!("cannot find home directory"))?
+                    .join(format!(".{name}"))
+            } else {
+                PathBuf::from(values[1].trim())
+            };
             if store.aliases.iter().any(|a| a.name == name) {
                 bail!("alias already exists");
             }
@@ -459,6 +467,12 @@ fn run_codex(args: &[&str], home: Option<&Path>, provider: Option<&Provider>) ->
     Ok(status.code().unwrap_or(1) as u8)
 }
 fn config_path() -> Result<PathBuf> {
+    Ok(dirs::home_dir()
+        .ok_or_else(|| anyhow!("cannot find home directory"))?
+        .join(".aps")
+        .join("config.json"))
+}
+fn legacy_config_path() -> Result<PathBuf> {
     Ok(dirs::config_dir()
         .ok_or_else(|| anyhow!("cannot find user config directory"))?
         .join("aps")
@@ -467,10 +481,15 @@ fn config_path() -> Result<PathBuf> {
 fn load_store() -> Result<Store> {
     let p = config_path()?;
     if p.exists() {
-        Ok(serde_json::from_slice(&fs::read(p)?)?)
-    } else {
-        Ok(Store::default())
+        return Ok(serde_json::from_slice(&fs::read(p)?)?);
     }
+    let old = legacy_config_path()?;
+    if old.exists() {
+        let store: Store = serde_json::from_slice(&fs::read(old)?)?;
+        save_store(&store)?;
+        return Ok(store);
+    }
+    Ok(Store::default())
 }
 fn save_store(s: &Store) -> Result<()> {
     let p = config_path()?;

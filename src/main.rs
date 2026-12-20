@@ -83,8 +83,6 @@ fn default_agent() -> String {
 #[derive(Default, Serialize, Deserialize)]
 struct Store {
     providers: Vec<Provider>,
-    // Kept for existing JSON stores; home-specific activation is read from Codex config.toml.
-    current_provider: Option<String>,
     aliases: Vec<Alias>,
     #[serde(flatten)]
     extra: BTreeMap<String, serde_json::Value>,
@@ -238,7 +236,7 @@ fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Res
                 println!("No Codex providers configured.");
                 return Ok(0);
             }
-            let active_id = selected_provider_id(store, home)?;
+            let active_id = selected_provider_id(home)?;
             let name_width = providers
                 .iter()
                 .map(|p| UnicodeWidthStr::width(p.name.as_str()))
@@ -302,9 +300,6 @@ fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Res
                 remove_codex_provider_config(&removed, codex_home.as_deref())?;
             }
             store.providers.remove(index);
-            if store.current_provider.as_deref() == Some(removed.id.as_str()) {
-                store.current_provider = None;
-            }
             save_store(store)?;
             println!("Removed provider {} ({})", removed.name, removed.id);
             Ok(0)
@@ -321,10 +316,6 @@ fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Res
                 choose_provider(store)?
             };
             write_codex_provider_config(&p, home, true)?;
-            if home.is_none() {
-                store.current_provider = Some(p.id.clone());
-                save_store(store)?;
-            }
             println!(
                 "Using Codex provider {} ({}) in {}",
                 p.name,
@@ -822,7 +813,10 @@ fn config_path() -> Result<PathBuf> {
 fn load_store() -> Result<Store> {
     let p = config_path()?;
     if p.exists() {
-        Ok(serde_json::from_slice(&fs::read(p)?)?)
+        let mut store: Store = serde_json::from_slice(&fs::read(p)?)?;
+        // Activation now lives in Codex's per-home config.toml.
+        store.extra.remove("current_provider");
+        Ok(store)
     } else {
         Ok(Store::default())
     }
@@ -958,20 +952,16 @@ fn remove_codex_provider_config(provider: &Provider, home: Option<&Path>) -> Res
     Ok(())
 }
 
-fn selected_provider_id(store: &Store, home: Option<&Path>) -> Result<Option<String>> {
+fn selected_provider_id(home: Option<&Path>) -> Result<Option<String>> {
     let doc = read_codex_config(home)?;
-    if let Some(id) = doc.get("model_provider").and_then(Item::as_str) {
-        return Ok(Some(id.to_string()));
-    }
-    // Retain compatibility with APS's prior default-home state during transition.
-    if home.is_none() {
-        return Ok(store.current_provider.clone());
-    }
-    Ok(None)
+    Ok(doc
+        .get("model_provider")
+        .and_then(Item::as_str)
+        .map(str::to_string))
 }
 
 fn active_provider<'a>(store: &'a Store, home: Option<&Path>) -> Result<Option<&'a Provider>> {
-    let id = selected_provider_id(store, home)?;
+    let id = selected_provider_id(home)?;
     Ok(id.as_deref().and_then(|id| {
         store
             .providers

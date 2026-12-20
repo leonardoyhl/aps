@@ -37,3 +37,4 @@ Optimize the Rust `aps` CLI according to the requested changes.
 18. [x] Show CLI help and exit when no subcommand is supplied; require explicit agent identifiers in APS JSON.
 19. [x] Rename the root alias launcher to `aps launch <name>` and update generated shell aliases and help text.
 20. [x] Clarify `launch` help with the `<ALIAS>` argument name and alias-home behavior.
+21. [x] Avoid clearing the primary terminal after leaving the resume picker alternate screen.

@@ -23,4 +23,6 @@
 - Resume filters provide Cwd/All, Active/Archived, and Updated/Created; paths are shortened to final components.
 - Selection styling no longer pads rows by character count, avoiding terminal wrapping on wide glyphs.
 
-- Distinct session IDs can share the same user-facing name and CWD; the picker now collapses those rows after sorting and keeps the first (newest under the active sort).
+- Distinct session IDs with matching names and CWD can be valid forks; do not collapse by name/path. Use Codex thread_source, source, attached parent IDs, agent_path, and thread_spawn_edges to identify subagents.
+
+- `thread_source=guardian_review` identifies Guardian review sessions, while `thread_source=subagent` and `thread_spawn_edges.child_thread_id` identify spawned agent threads.

@@ -325,6 +325,9 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
                         || v.get("type").and_then(|x| x.as_str()) == Some("session_start")
                     {
                         let m = v.get("payload").unwrap_or(&v);
+                        if is_agent_metadata(m) {
+                            break;
+                        }
                         let id = m
                             .get("id")
                             .or_else(|| m.get("session_id"))
@@ -383,9 +386,10 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
             }
         }
     }
-    let saved_names = load_session_names(&root);
+    let catalog = load_session_catalog(&root);
+    out.retain(|session| !catalog.hidden_agent_ids.contains(&session.id));
     for session in &mut out {
-        if let Some(name) = saved_names.get(&session.id) {
+        if let Some(name) = catalog.names.get(&session.id) {
             session.title = clean_session_title(name, "Untitled session");
         }
     }
@@ -396,9 +400,15 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
     Ok(out)
 }
 
-fn load_session_names(codex_home: &Path) -> HashMap<String, String> {
+#[derive(Default)]
+struct SessionCatalog {
+    names: HashMap<String, String>,
+    hidden_agent_ids: HashSet<String>,
+}
+
+fn load_session_catalog(codex_home: &Path) -> SessionCatalog {
     let Ok(entries) = fs::read_dir(codex_home) else {
-        return HashMap::new();
+        return SessionCatalog::default();
     };
     let mut db_paths: Vec<PathBuf> = entries
         .flatten()
@@ -410,8 +420,7 @@ fn load_session_names(codex_home: &Path) -> HashMap<String, String> {
         })
         .collect();
     db_paths.sort();
-
-    let mut names = HashMap::new();
+    let mut catalog = SessionCatalog::default();
     for path in db_paths {
         let Ok(connection) = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         else {
@@ -423,38 +432,96 @@ fn load_session_names(codex_home: &Path) -> HashMap<String, String> {
         let Ok(columns) = columns_query.query_map([], |row| row.get::<_, String>(1)) else {
             continue;
         };
-        let columns: std::collections::HashSet<String> = columns.flatten().collect();
+        let columns: HashSet<String> = columns.flatten().collect();
         if !columns.contains("id") {
             continue;
         }
-        let candidates = ["name", "title"];
-        let fields = candidates
-            .iter()
-            .filter(|field| columns.contains(**field))
-            .map(|field| format!("NULLIF({field}, '')"))
-            .collect::<Vec<_>>();
-        if fields.is_empty() {
-            continue;
-        }
+        let expr = |column: &'static str| -> &'static str {
+            if columns.contains(column) {
+                column
+            } else {
+                "NULL"
+            }
+        };
+        let name_expr = match (columns.contains("name"), columns.contains("title")) {
+            (true, true) => "COALESCE(NULLIF(name, ''), NULLIF(title, ''), '')",
+            (true, false) => "COALESCE(name, '')",
+            (false, true) => "COALESCE(title, '')",
+            (false, false) => "''",
+        };
         let sql = format!(
-            "SELECT id, COALESCE({}, '') FROM threads",
-            fields.join(", ")
+            "SELECT id, {name_expr}, {}, {}, {}, {} FROM threads",
+            expr("thread_source"),
+            expr("source"),
+            expr("agent_path"),
+            expr("attached_thread_parent_id")
         );
-        let Ok(mut statement) = connection.prepare(&sql) else {
-            continue;
-        };
-        let Ok(rows) = statement.query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        }) else {
-            continue;
-        };
-        for row in rows.flatten() {
-            if !row.1.trim().is_empty() {
-                names.insert(row.0, row.1);
+        if let Ok(mut statement) = connection.prepare(&sql) {
+            if let Ok(rows) = statement.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                ))
+            }) {
+                for row in rows.flatten() {
+                    let (id, name, thread_source, source, agent_path, parent_id) = row;
+                    if !name.trim().is_empty() {
+                        catalog.names.insert(id.clone(), name);
+                    }
+                    let source_is_agent = source.as_deref().is_some_and(|source| {
+                        source == "subagent"
+                            || source == "guardian_review"
+                            || serde_json::from_str::<serde_json::Value>(source)
+                                .ok()
+                                .is_some_and(|value| value.get("subagent").is_some())
+                    });
+                    let thread_is_agent = thread_source
+                        .as_deref()
+                        .is_some_and(|source| matches!(source, "subagent" | "guardian_review"));
+                    let has_agent_path =
+                        agent_path.as_deref().is_some_and(|value| !value.is_empty());
+                    let has_parent = parent_id.as_deref().is_some_and(|value| !value.is_empty());
+                    if source_is_agent || thread_is_agent || has_agent_path || has_parent {
+                        catalog.hidden_agent_ids.insert(id);
+                    }
+                }
+            }
+        }
+        if let Ok(mut statement) =
+            connection.prepare("SELECT child_thread_id FROM thread_spawn_edges")
+        {
+            if let Ok(rows) = statement.query_map([], |row| row.get::<_, String>(0)) {
+                catalog.hidden_agent_ids.extend(rows.flatten());
             }
         }
     }
-    names
+    catalog
+}
+
+fn is_agent_metadata(meta: &serde_json::Value) -> bool {
+    let thread_source = meta
+        .get("thread_source")
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    let source = meta
+        .get("source")
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    let agent_path = meta
+        .get("agent_path")
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    matches!(thread_source, "subagent" | "guardian_review")
+        || !agent_path.is_empty()
+        || source == "subagent"
+        || source == "guardian_review"
+        || serde_json::from_str::<serde_json::Value>(source)
+            .ok()
+            .is_some_and(|value| value.get("subagent").is_some())
 }
 
 fn session_title(contents: &str, metadata_title: Option<&str>, fallback: &str) -> String {

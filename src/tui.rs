@@ -6,7 +6,6 @@ use crossterm::{
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use std::{
-    collections::HashSet,
     io::{self, Write},
     path::{Component, Path},
 };
@@ -204,22 +203,6 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
             } else {
                 sb.created.cmp(&sa.created)
             }
-        });
-        let mut seen = HashSet::new();
-        rows.retain(|index| {
-            let session = &sessions[*index];
-            let name = session
-                .title
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase();
-            let path = Path::new(&session.cwd)
-                .components()
-                .map(|component| component.as_os_str().to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-                .join("/");
-            seen.insert((name, path))
         });
         selected = selected.min(rows.len().saturating_sub(1));
         let filter_labels = [

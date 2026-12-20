@@ -26,4 +26,4 @@ Optimize the Rust `aps` CLI according to the requested changes.
 
 11. [x] Keep Cwd/All, remove Status/All, shorten paths, and prevent row highlight wrapping.
 
-12. [x] Collapse same-name, same-path resume entries while preserving the most recently sorted session.
+12. [x] Remove name/path-based collapsing; hide only Codex-linked subagents and Guardian review threads.

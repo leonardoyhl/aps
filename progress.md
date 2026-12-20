@@ -24,4 +24,6 @@
 - Resume filters keep Cwd/All and Active/Archived only; paths show their final one or two components.
 - Selection highlighting now avoids character-count padding that could wrap wide glyphs into the next row.
 
-- Collapsed resume entries sharing a normalized session name and working directory after the selected sort order, retaining the newest match.
+- Replaced the name/path collapsing approach with Codex relationship-based filtering; regular forks remain visible.
+
+- Verified duplicate proxy-page rows share a `thread_spawn_edges.parent_thread_id`; Guardian review rows use `thread_source=guardian_review`.

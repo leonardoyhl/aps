@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, anyhow, bail};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use dialoguer::Select;
 mod tui;
 use rusqlite::{Connection, OpenFlags};
@@ -76,10 +76,6 @@ enum AliasCommand {
     List,
 }
 
-fn default_agent() -> String {
-    "codex".to_string()
-}
-
 #[derive(Default, Serialize, Deserialize)]
 struct Store {
     providers: Vec<Provider>,
@@ -89,7 +85,6 @@ struct Store {
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Provider {
-    #[serde(default = "default_agent")]
     agent: String,
     id: String,
     name: String,
@@ -100,7 +95,6 @@ struct Provider {
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Alias {
-    #[serde(default = "default_agent")]
     agent: String,
     name: String,
     home: PathBuf,
@@ -129,14 +123,19 @@ fn run() -> Result<u8> {
         args.insert(2, name);
     }
     let cli = Cli::parse_from(args);
+    let Some(command) = cli.command else {
+        let mut help = Cli::command();
+        help.print_help()?;
+        println!();
+        return Ok(0);
+    };
     let home = cli
         .home
         .or_else(|| env::var_os("CODEX_HOME").map(PathBuf::from));
     let mut store = load_store()?;
-    match cli.command {
-        Some(RootCommand::Alias { name, args }) => launch_alias(&store, &name, &args),
-        Some(RootCommand::Codex { command }) => dispatch(command, &mut store, home.as_deref()),
-        None => run_codex(&[], home.as_deref()),
+    match command {
+        RootCommand::Alias { name, args } => launch_alias(&store, &name, &args),
+        RootCommand::Codex { command } => dispatch(command, &mut store, home.as_deref()),
     }
 }
 fn dispatch(cmd: CodexCommand, store: &mut Store, home: Option<&Path>) -> Result<u8> {
@@ -813,10 +812,7 @@ fn config_path() -> Result<PathBuf> {
 fn load_store() -> Result<Store> {
     let p = config_path()?;
     if p.exists() {
-        let mut store: Store = serde_json::from_slice(&fs::read(p)?)?;
-        // Activation now lives in Codex's per-home config.toml.
-        store.extra.remove("current_provider");
-        Ok(store)
+        Ok(serde_json::from_slice(&fs::read(p)?)?)
     } else {
         Ok(Store::default())
     }

@@ -198,20 +198,25 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
             ["Active", "Archived", "All"].as_slice(),
             ["Updated", "Created"].as_slice(),
         ];
+        let names = ["Directory", "Status", "Sort"];
+        let filter_row = (0..3)
+            .map(|i| {
+                let value = format!("{}: {}", names[i], filter_labels[i][filters[i]]);
+                if i == filter_focus {
+                    format!("[{value}]")
+                } else {
+                    value
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("    ");
         let mut lines = vec![
             "Resume Codex session".into(),
             String::new(),
             "Filters (Tab: focus next · ←/→: change value)".into(),
+            filter_row,
+            String::new(),
         ];
-        let names = ["Directory", "Status", "Sort"];
-        for i in 0..3 {
-            let mark = if i == filter_focus { ">" } else { " " };
-            lines.push(format!(
-                "{mark} {}: {}",
-                names[i], filter_labels[i][filters[i]]
-            ));
-        }
-        lines.push(String::new());
         if rows.is_empty() {
             lines.push("No sessions match the current filters.".into());
         } else {

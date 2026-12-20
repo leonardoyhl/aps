@@ -27,3 +27,6 @@
 - Replaced the name/path collapsing approach with Codex relationship-based filtering; regular forks remain visible.
 
 - Verified duplicate proxy-page rows share a `thread_spawn_edges.parent_thread_id`; Guardian review rows use `thread_source=guardian_review`.
+
+- Added a size-oriented release profile (`opt-level=z`, fat LTO, one codegen unit, symbol stripping).
+- Measured release binary before profile: 3,405,728 bytes; after profile: 1,735,280 bytes (49% smaller). Bundled SQLite remains for portable builds.

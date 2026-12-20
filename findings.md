@@ -26,3 +26,5 @@
 - Distinct session IDs with matching names and CWD can be valid forks; do not collapse by name/path. Use Codex thread_source, source, attached parent IDs, agent_path, and thread_spawn_edges to identify subagents.
 
 - `thread_source=guardian_review` identifies Guardian review sessions, while `thread_source=subagent` and `thread_spawn_edges.child_thread_id` identify spawned agent threads.
+
+- Size-focused release profile reduces the current x86_64 macOS release executable from 3,405,728 to 1,735,280 bytes. Bundled SQLite is retained to avoid requiring system SQLite development libraries at build time.

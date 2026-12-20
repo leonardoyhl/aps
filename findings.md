@@ -13,3 +13,5 @@
 - APS reads and writes config only at `~/.aps/config.json`; no fallback or migration from former platform config directories.
 
 - Provider removal is available as `aps codex provider remove <id>` and short form `aps codex remove <id>`; deleting the active provider clears the selection.
+
+- Codex stores the canonical session display name in `state_*.sqlite` (`threads.name`); JSONL metadata alone can contain only the session ID and CWD.

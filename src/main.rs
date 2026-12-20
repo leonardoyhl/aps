@@ -2,8 +2,10 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
 use dialoguer::Select;
 mod tui;
+use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     env, fs,
     path::{Path, PathBuf},
     process::{Command, ExitCode},
@@ -374,8 +376,78 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
             }
         }
     }
+    let saved_names = load_session_names(&root);
+    for session in &mut out {
+        if let Some(name) = saved_names
+            .get(&session.id)
+            .filter(|name| !name.trim().is_empty())
+        {
+            session.title = clean_session_title(name, &session.id);
+        }
+    }
     out.sort_by(|a, b| b.updated.cmp(&a.updated));
     Ok(out)
+}
+
+fn load_session_names(codex_home: &Path) -> HashMap<String, String> {
+    let Ok(entries) = fs::read_dir(codex_home) else {
+        return HashMap::new();
+    };
+    let mut db_paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("state_") && name.ends_with(".sqlite"))
+        })
+        .collect();
+    db_paths.sort();
+
+    let mut names = HashMap::new();
+    for path in db_paths {
+        let Ok(connection) = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        else {
+            continue;
+        };
+        let Ok(mut columns_query) = connection.prepare("PRAGMA table_info(threads)") else {
+            continue;
+        };
+        let Ok(columns) = columns_query.query_map([], |row| row.get::<_, String>(1)) else {
+            continue;
+        };
+        let columns: std::collections::HashSet<String> = columns.flatten().collect();
+        if !columns.contains("id") {
+            continue;
+        }
+        let candidates = ["name", "title"];
+        let fields = candidates
+            .iter()
+            .filter(|field| columns.contains(**field))
+            .map(|field| format!("NULLIF({field}, '')"))
+            .collect::<Vec<_>>();
+        if fields.is_empty() {
+            continue;
+        }
+        let sql = format!(
+            "SELECT id, COALESCE({}, '') FROM threads",
+            fields.join(", ")
+        );
+        let Ok(mut statement) = connection.prepare(&sql) else {
+            continue;
+        };
+        let Ok(rows) = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        }) else {
+            continue;
+        };
+        for row in rows.flatten() {
+            if !row.1.trim().is_empty() {
+                names.insert(row.0, row.1);
+            }
+        }
+    }
+    names
 }
 
 fn session_title(contents: &str, metadata_title: Option<&str>, fallback: &str) -> String {
@@ -410,6 +482,10 @@ fn session_title(contents: &str, metadata_title: Option<&str>, fallback: &str) -
             })
         })
         .unwrap_or_else(|| fallback.to_string());
+    clean_session_title(&title, fallback)
+}
+
+fn clean_session_title(title: &str, fallback: &str) -> String {
     let cleaned = title.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut chars = cleaned.chars();
     let short: String = chars.by_ref().take(72).collect();

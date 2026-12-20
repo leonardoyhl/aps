@@ -9,7 +9,9 @@
 - Final checks for the optimization pass: `cargo check`, `cargo fmt --check`, and `git diff --check` passed without warnings.
 
 - Updated resume picker to show Codex-style horizontal filter options, type-to-search, and time/session-name/path columns with selected-row highlighting.
-- Session names come from metadata when available, otherwise from the first user message.
+- Session names now prefer the canonical `threads.name` value from Codex `state_*.sqlite`, with JSONL metadata/user-message fallback.
 - `cargo check`, `cargo fmt --check`, and `git diff --check` passed.
 
 - Added `provider remove <id>` and `aps codex remove <id>`; removing the active provider clears selection.
+
+- Verified the reported UUID session has Codex `threads.name = Review draft`; fixed title loading accordingly.

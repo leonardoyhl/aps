@@ -17,3 +17,5 @@ Optimize the Rust `aps` CLI according to the requested changes.
 | First compile caught tuple-loop and stale resume tuple syntax | 1 | Corrected the form defaults enumeration and removed the leftover tuple call. |
 
 7. [x] Add long and short provider removal commands and clear active state when needed.
+
+8. [x] Read canonical Codex session names from its state SQLite database.

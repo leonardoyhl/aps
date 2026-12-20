@@ -77,9 +77,6 @@ where
             "Use ↑/↓ or Tab to move. ←/→ moves the text cursor. Enter advances.".into(),
         ];
         lines.push("Ctrl+S saves · Esc cancels".into());
-        if let Some(error) = &validation_error {
-            lines.push(format!("Validation failed: {error}"));
-        }
         for (i, label) in labels.iter().enumerate() {
             let rendered: Vec<char> = if secrets.get(i).copied().unwrap_or(false) {
                 vec!['•'; values[i].len()]
@@ -98,6 +95,9 @@ where
                 rendered.iter().collect()
             };
             lines.push(format!("{mark} {label:<26} {value}"));
+        }
+        if let Some(error) = &validation_error {
+            lines.push(format!("Validation failed: {error}"));
         }
         lines.push(String::new());
         lines.push(format!(

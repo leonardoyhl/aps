@@ -5,7 +5,7 @@ mod tui;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     env, fs,
     path::{Path, PathBuf},
     process::{Command, ExitCode},
@@ -316,6 +316,7 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
     collect_jsonl(&root.join("sessions"), &mut files);
     collect_jsonl(&root.join("archived_sessions"), &mut files);
     let mut out = Vec::new();
+    let mut seen_ids = HashSet::new();
     for f in files {
         if let Ok(contents) = fs::read_to_string(&f) {
             for line in contents.lines().take(20) {
@@ -335,6 +336,9 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
                                     .to_string_lossy()
                                     .into_owned()
                             });
+                        if !seen_ids.insert(id.clone()) {
+                            break;
+                        }
                         let cwd = m
                             .get("cwd")
                             .and_then(|x| x.as_str())
@@ -359,8 +363,11 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
                             .get("model_provider")
                             .and_then(|x| x.as_str())
                             .map(str::to_string);
-                        let title =
-                            session_title(&contents, m.get("title").and_then(|x| x.as_str()), &id);
+                        let title = session_title(
+                            &contents,
+                            m.get("title").and_then(|x| x.as_str()),
+                            "Untitled session",
+                        );
                         out.push(Session {
                             id,
                             title,
@@ -378,13 +385,13 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
     }
     let saved_names = load_session_names(&root);
     for session in &mut out {
-        if let Some(name) = saved_names
-            .get(&session.id)
-            .filter(|name| !name.trim().is_empty())
-        {
-            session.title = clean_session_title(name, &session.id);
+        if let Some(name) = saved_names.get(&session.id) {
+            session.title = clean_session_title(name, "Untitled session");
         }
     }
+    // Codex can leave rollout files for empty/agent-only threads. They have no
+    // user-facing title, and showing their internal event payload as a name is noisy.
+    out.retain(|session| session.title != "Untitled session");
     out.sort_by(|a, b| b.updated.cmp(&a.updated));
     Ok(out)
 }
@@ -452,6 +459,7 @@ fn load_session_names(codex_home: &Path) -> HashMap<String, String> {
 
 fn session_title(contents: &str, metadata_title: Option<&str>, fallback: &str) -> String {
     let title = metadata_title
+        .filter(|title| is_displayable_title(title))
         .map(str::to_string)
         .or_else(|| {
             contents.lines().skip(1).find_map(|line| {
@@ -462,6 +470,7 @@ fn session_title(contents: &str, metadata_title: Option<&str>, fallback: &str) -
                     return payload
                         .get("message")
                         .and_then(|v| v.as_str())
+                        .filter(|text| is_displayable_title(text))
                         .map(str::to_string);
                 }
                 if event_type == "message"
@@ -474,6 +483,7 @@ fn session_title(contents: &str, metadata_title: Option<&str>, fallback: &str) -
                             items.iter().find_map(|item| {
                                 item.get("text")
                                     .and_then(|v| v.as_str())
+                                    .filter(|text| is_displayable_title(text))
                                     .map(str::to_string)
                             })
                         });
@@ -485,7 +495,31 @@ fn session_title(contents: &str, metadata_title: Option<&str>, fallback: &str) -
     clean_session_title(&title, fallback)
 }
 
+fn is_displayable_title(title: &str) -> bool {
+    let title = title.trim();
+    if title.is_empty() || title.starts_with('<') {
+        return false;
+    }
+    if title.contains("<send_user_message_question_reply>")
+        || title.contains("<environment_context>")
+        || title.contains("</environment_context>")
+    {
+        return false;
+    }
+    if serde_json::from_str::<serde_json::Value>(title).is_ok() {
+        return false;
+    }
+    let hex = title
+        .chars()
+        .filter(|ch| *ch != '-')
+        .all(|ch| ch.is_ascii_hexdigit());
+    !(title.len() == 36 && hex)
+}
+
 fn clean_session_title(title: &str, fallback: &str) -> String {
+    if !is_displayable_title(title) {
+        return fallback.to_string();
+    }
     let cleaned = title.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut chars = cleaned.chars();
     let short: String = chars.by_ref().take(72).collect();

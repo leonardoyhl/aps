@@ -18,3 +18,5 @@
 
 - Replaced per-key full-screen clearing with incremental row rendering for the resume picker and forms.
 - `cargo check`, `cargo fmt --check`, and `git diff --check` passed.
+
+- Deduplicated rollout entries by session ID and filtered internal tool payloads/empty sessions from the picker.

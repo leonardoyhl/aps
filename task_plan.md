@@ -21,3 +21,5 @@ Optimize the Rust `aps` CLI according to the requested changes.
 8. [x] Read canonical Codex session names from its state SQLite database.
 
 9. [x] Reduce resume-picker flicker by repainting changed rows only.
+
+10. [x] Deduplicate sessions by ID and omit empty/internal-tool-only titles.

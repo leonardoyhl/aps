@@ -16,3 +16,6 @@
 
 - Codex stores the canonical session display name in `state_*.sqlite` (`threads.name`); JSONL metadata alone can contain only the session ID and CWD.
 - TUI frames are now diffed by row; only changed rows are cleared and redrawn, with a full refresh reserved for terminal resizes.
+
+- Some rollout JSONLs represent empty or agent-only threads; their first event can be an internal tool reply rather than a user-facing name. These are omitted when no canonical or human-readable title exists.
+- Duplicate rollout files with the same session ID are collapsed to one picker row.

@@ -56,6 +56,7 @@ pub fn form(
         .collect();
     let mut cursors: Vec<usize> = values.iter().map(Vec::len).collect();
     let mut focus = 0usize;
+    let mut frame = DrawState::default();
     loop {
         let mut lines = vec![
             title.to_string(),
@@ -96,7 +97,7 @@ pub fn form(
                 "  [ Cancel ]"
             }
         ));
-        draw(&lines)?;
+        frame.draw(&lines)?;
         match event::read()? {
             Event::Key(key) => match key.code {
                 KeyCode::Esc => return Ok(None),
@@ -175,6 +176,7 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
     let mut filter_focus = 0usize;
     let mut selected = 0usize;
     let mut search = String::new();
+    let mut frame = DrawState::default();
     loop {
         let mut rows: Vec<usize> = sessions
             .iter()
@@ -265,7 +267,7 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
                     .into(),
             );
         }
-        draw(&lines)?;
+        frame.draw(&lines)?;
         match event::read()? {
             Event::Key(KeyEvent {
                 code: KeyCode::Esc, ..
@@ -345,34 +347,54 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
     }
 }
 
-fn draw(lines: &[String]) -> Result<()> {
-    let (width, height) = terminal::size()?;
-    let mut out = io::stdout();
-    execute!(out, MoveTo(0, 0), Clear(ClearType::All))?;
-    for (row, line) in lines.iter().take(height as usize).enumerate() {
-        let clipped: String = line
-            .chars()
-            .take(width.saturating_sub(1) as usize)
-            .collect();
-        execute!(out, MoveTo(0, row as u16))?;
-        if line.starts_with("> ") {
-            execute!(
-                out,
-                crossterm::style::SetBackgroundColor(crossterm::style::Color::Rgb {
-                    r: 85,
-                    g: 155,
-                    b: 210
-                }),
-                crossterm::style::SetForegroundColor(crossterm::style::Color::Black)
-            )?;
-            write!(out, "{clipped:<padding$}", padding = width as usize)?;
-            execute!(out, crossterm::style::ResetColor)?;
-        } else {
-            write!(out, "{clipped}")?;
+#[derive(Default)]
+struct DrawState {
+    previous: Vec<String>,
+    size: Option<(u16, u16)>,
+}
+
+impl DrawState {
+    fn draw(&mut self, lines: &[String]) -> Result<()> {
+        let (width, height) = terminal::size()?;
+        let resized = self.size != Some((width, height));
+        let mut out = io::stdout();
+        if resized {
+            execute!(out, Clear(ClearType::All))?;
         }
+        let line_count = self.previous.len().max(lines.len()).min(height as usize);
+        for row in 0..line_count {
+            let line = lines.get(row);
+            if !resized && self.previous.get(row) == line {
+                continue;
+            }
+            execute!(out, MoveTo(0, row as u16), Clear(ClearType::CurrentLine))?;
+            if let Some(line) = line {
+                let clipped: String = line
+                    .chars()
+                    .take(width.saturating_sub(1) as usize)
+                    .collect();
+                if line.starts_with("> ") {
+                    execute!(
+                        out,
+                        crossterm::style::SetBackgroundColor(crossterm::style::Color::Rgb {
+                            r: 85,
+                            g: 155,
+                            b: 210,
+                        }),
+                        crossterm::style::SetForegroundColor(crossterm::style::Color::Black)
+                    )?;
+                    write!(out, "{clipped:<padding$}", padding = width as usize)?;
+                    execute!(out, crossterm::style::ResetColor)?;
+                } else {
+                    write!(out, "{clipped}")?;
+                }
+            }
+        }
+        out.flush()?;
+        self.previous = lines.to_vec();
+        self.size = Some((width, height));
+        Ok(())
     }
-    out.flush()?;
-    Ok(())
 }
 
 fn format_age(timestamp: &str) -> String {

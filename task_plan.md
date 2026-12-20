@@ -19,3 +19,5 @@ Optimize the Rust `aps` CLI according to the requested changes.
 7. [x] Add long and short provider removal commands and clear active state when needed.
 
 8. [x] Read canonical Codex session names from its state SQLite database.
+
+9. [x] Reduce resume-picker flicker by repainting changed rows only.

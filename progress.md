@@ -15,3 +15,6 @@
 - Added `provider remove <id>` and `aps codex remove <id>`; removing the active provider clears selection.
 
 - Verified the reported UUID session has Codex `threads.name = Review draft`; fixed title loading accordingly.
+
+- Replaced per-key full-screen clearing with incremental row rendering for the resume picker and forms.
+- `cargo check`, `cargo fmt --check`, and `git diff --check` passed.

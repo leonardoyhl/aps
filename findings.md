@@ -15,3 +15,4 @@
 - Provider removal is available as `aps codex provider remove <id>` and short form `aps codex remove <id>`; deleting the active provider clears the selection.
 
 - Codex stores the canonical session display name in `state_*.sqlite` (`threads.name`); JSONL metadata alone can contain only the session ID and CWD.
+- TUI frames are now diffed by row; only changed rows are cleared and redrawn, with a full refresh reserved for terminal resizes.

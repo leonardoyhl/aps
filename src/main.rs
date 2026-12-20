@@ -50,7 +50,11 @@ enum CodexCommand {
         command: AliasCommand,
     },
     /// Short form of `provider list`.
-    List,
+    List {
+        /// Show complete API keys.
+        #[arg(long)]
+        show_key: bool,
+    },
     /// Short form of `provider add`.
     Add,
     /// Short form of `provider remove`.
@@ -63,9 +67,17 @@ enum CodexCommand {
 #[derive(Subcommand)]
 enum ProviderCommand {
     Add,
-    List,
-    Remove { provider_id: String },
-    Use { provider_id: Option<String> },
+    List {
+        /// Show complete API keys.
+        #[arg(long)]
+        show_key: bool,
+    },
+    Remove {
+        provider_id: String,
+    },
+    Use {
+        provider_id: Option<String>,
+    },
 }
 #[derive(Subcommand)]
 enum SessionCommand {
@@ -146,7 +158,9 @@ fn dispatch(cmd: CodexCommand, store: &mut Store, home: Option<&Path>) -> Result
             SessionCommand::Resume { session_id } => resume(session_id, store, home),
         },
         CodexCommand::Alias { command } => alias_cmd(command, store),
-        CodexCommand::List => provider(ProviderCommand::List, store, home),
+        CodexCommand::List { show_key } => {
+            provider(ProviderCommand::List { show_key }, store, home)
+        }
         CodexCommand::Add => provider(ProviderCommand::Add, store, home),
         CodexCommand::Remove { provider_id } => {
             provider(ProviderCommand::Remove { provider_id }, store, home)
@@ -187,7 +201,7 @@ fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Res
             println!("Provider added to APS and Codex config.");
             Ok(0)
         }
-        ProviderCommand::List => {
+        ProviderCommand::List { show_key } => {
             let providers: Vec<_> = store
                 .providers
                 .iter()
@@ -229,7 +243,11 @@ fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Res
                     display_pad(&p.id, 20),
                     display_pad(&p.name, name_width),
                     display_pad(&p.base_url, url_width),
-                    p.api_key
+                    if show_key {
+                        p.api_key.clone()
+                    } else {
+                        mask_api_key(&p.api_key)
+                    }
                 );
             }
             Ok(0)
@@ -1009,4 +1027,17 @@ fn normalized_id(s: &str) -> String {
 fn display_pad(value: &str, width: usize) -> String {
     let padding = width.saturating_sub(UnicodeWidthStr::width(value));
     format!("{value}{}", " ".repeat(padding))
+}
+
+fn mask_api_key(key: &str) -> String {
+    let chars: Vec<char> = key.chars().collect();
+    if chars.is_empty() {
+        return String::new();
+    }
+    if chars.len() <= 10 {
+        return "********".to_string();
+    }
+    let prefix: String = chars.iter().take(6).collect();
+    let suffix: String = chars.iter().skip(chars.len() - 4).collect();
+    format!("{prefix}…{suffix}")
 }

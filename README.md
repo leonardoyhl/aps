@@ -37,9 +37,10 @@ With no ID, a keyboard TUI supports Up/Down session selection, typing to search 
 ```sh
 aps codex alias add
 aps codex alias list
+aps launch codex2              # use the configured Codex home for codex2
 aps codex2                       # after adding alias `codex2`
 aps codex2 provider use <id>
 aps codex2 session resume
 ```
 
-Alias creation uses the same keyboard form for its name and home directory (blank HOME defaults to `~/.<alias-name>`), creates that directory after confirmation, and offers to append an `aps alias <name>` shell alias to `~/.zshrc` or `~/.bashrc`. Provider add/use/list operations invoked through an alias use that alias's `CODEX_HOME`, so each home tracks its own active provider and TOML configuration. Separate homes keep Codex's own settings and sessions apart.
+Alias creation uses the same keyboard form for its name and home directory (blank HOME defaults to `~/.<alias-name>`), creates that directory after confirmation, and offers to append an `aps launch <name>` shell alias to `~/.zshrc` or `~/.bashrc`. Provider add/use/list operations invoked through an alias use that alias's `CODEX_HOME`, so each home tracks its own active provider and TOML configuration. Separate homes keep Codex's own settings and sessions apart.

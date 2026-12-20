@@ -35,3 +35,5 @@ Optimize the Rust `aps` CLI according to the requested changes.
 16. [x] Update provider and alias commands/documentation to filter Codex entries and report home-specific activation.
 17. [x] Remove redundant provider activation state; Codex home config is the sole activation source.
 18. [x] Show CLI help and exit when no subcommand is supplied; require explicit agent identifiers in APS JSON.
+19. [x] Rename the root alias launcher to `aps launch <name>` and update generated shell aliases and help text.
+20. [x] Clarify `launch` help with the `<ALIAS>` argument name and alias-home behavior.

@@ -27,8 +27,9 @@ enum RootCommand {
         #[command(subcommand)]
         command: CodexCommand,
     },
-    /// Launch a configured Codex alias home, optionally with APS commands.
-    Alias {
+    /// Launch Codex or run an APS command using the home configured for ALIAS.
+    Launch {
+        #[arg(value_name = "ALIAS")]
         name: String,
         #[arg(trailing_var_arg = true)]
         args: Vec<String>,
@@ -116,10 +117,10 @@ fn run() -> Result<u8> {
     // Alias shell entry points call `aps codex2 ...`; normalize to the shared dispatcher.
     if args.len() > 1
         && !args[1].starts_with('-')
-        && !["codex", "alias", "help"].contains(&args[1].as_str())
+        && !["codex", "launch", "help"].contains(&args[1].as_str())
     {
         let name = args.remove(1);
-        args.insert(1, "alias".into());
+        args.insert(1, "launch".into());
         args.insert(2, name);
     }
     let cli = Cli::parse_from(args);
@@ -134,7 +135,7 @@ fn run() -> Result<u8> {
         .or_else(|| env::var_os("CODEX_HOME").map(PathBuf::from));
     let mut store = load_store()?;
     match command {
-        RootCommand::Alias { name, args } => launch_alias(&store, &name, &args),
+        RootCommand::Launch { name, args } => launch_alias(&store, &name, &args),
         RootCommand::Codex { command } => dispatch(command, &mut store, home.as_deref()),
     }
 }
@@ -736,7 +737,7 @@ fn alias_cmd(cmd: AliasCommand, store: &mut Store) -> Result<u8> {
                 bail!("alias already exists");
             }
             println!(
-                "Add shell alias `alias {name}='aps alias {name}'` to your shell startup file?"
+                "Add shell alias `alias {name}='aps launch {name}'` to your shell startup file?"
             );
             if dialoguer::Confirm::new().default(true).interact()? {
                 fs::create_dir_all(&home)?;
@@ -748,7 +749,7 @@ fn alias_cmd(cmd: AliasCommand, store: &mut Store) -> Result<u8> {
                 });
                 save_store(store)?;
                 append_shell_alias(&name)?;
-                println!("Added {name}. Restart your shell or run `aps alias {name}`.");
+                println!("Added {name}. Restart your shell or run `aps launch {name}`.");
             }
             Ok(0)
         }
@@ -783,7 +784,7 @@ fn append_shell_alias(name: &str) -> Result<()> {
     } else {
         dirs::home_dir().unwrap_or_default().join(".bashrc")
     };
-    let line = format!("\nalias {name}='aps alias {name}'\n");
+    let line = format!("\nalias {name}='aps launch {name}'\n");
     use std::io::Write;
     fs::OpenOptions::new()
         .create(true)

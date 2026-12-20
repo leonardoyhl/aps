@@ -7,3 +7,6 @@
 - Add forms use raw terminal keyboard events through crossterm. API keys are obscured in the form.
 - Alias HOME form defaults to `~/.<alias-name>` when left blank.
 - Session updated timestamps are rendered as relative ages while sorting remains based on file modification time.
+
+- Resume picker displays relative update time, a short session title, and working-directory path; the first user message is used as a title fallback.
+- Typing filters session title, path, and ID; Ctrl+U clears the query.

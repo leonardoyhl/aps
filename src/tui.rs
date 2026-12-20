@@ -162,11 +162,11 @@ pub fn form(
 #[derive(Clone)]
 pub struct SessionChoice {
     pub id: String,
+    pub title: String,
     pub cwd: String,
     pub updated: String,
     pub created: String,
     pub archived: bool,
-    pub provider: Option<String>,
 }
 
 pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<Option<usize>> {
@@ -174,6 +174,7 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
     let mut filters = [0usize, 0usize, 0usize]; // directory, status, sort
     let mut filter_focus = 0usize;
     let mut selected = 0usize;
+    let mut search = String::new();
     loop {
         let mut rows: Vec<usize> = sessions
             .iter()
@@ -181,7 +182,12 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
             .filter_map(|(i, s)| {
                 let cwd_ok = filters[0] == 1 || s.cwd == current_dir;
                 let status_ok = filters[1] == 2 || s.archived == (filters[1] == 1);
-                (cwd_ok && status_ok).then_some(i)
+                let query = search.to_lowercase();
+                let search_ok = query.is_empty()
+                    || s.title.to_lowercase().contains(&query)
+                    || s.cwd.to_lowercase().contains(&query)
+                    || s.id.to_lowercase().contains(&query);
+                (cwd_ok && status_ok && search_ok).then_some(i)
             })
             .collect();
         rows.sort_by(|a, b| {
@@ -198,54 +204,76 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
             ["Active", "Archived", "All"].as_slice(),
             ["Updated", "Created"].as_slice(),
         ];
-        let names = ["Directory", "Status", "Sort"];
+        let names = ["Filter", "Status", "Sort"];
         let filter_row = (0..3)
             .map(|i| {
-                let value = format!("{}: {}", names[i], filter_labels[i][filters[i]]);
-                if i == filter_focus {
-                    format!("[{value}]")
-                } else {
-                    value
-                }
+                let options = filter_labels[i]
+                    .iter()
+                    .enumerate()
+                    .map(|(option, label)| {
+                        if option == filters[i] {
+                            format!("[{label}]")
+                        } else {
+                            (*label).to_string()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("  ");
+                let focus = if i == filter_focus { "› " } else { "  " };
+                format!("{focus}{}: {options}", names[i])
             })
             .collect::<Vec<_>>()
             .join("    ");
+        let search_line = if search.is_empty() {
+            "Type to search".to_string()
+        } else {
+            format!("Search: {search}")
+        };
         let mut lines = vec![
-            "Resume Codex session".into(),
+            "Resume a previous session".into(),
             String::new(),
-            "Filters (Tab: focus next · ←/→: change value)".into(),
             filter_row,
             String::new(),
+            search_line,
         ];
+        let (_, height) = terminal::size()?;
+        let visible = (height as usize).saturating_sub(11).max(1);
         if rows.is_empty() {
             lines.push("No sessions match the current filters.".into());
         } else {
             lines.push(format!(
-                "Sessions ({}) — ↑/↓ choose · Enter resume · Esc cancel",
-                rows.len()
+                "TIME          SESSION NAME                                      PATH"
             ));
-            let (_, height) = terminal::size()?;
-            let visible = (height as usize).saturating_sub(10).max(1);
             let start = selected.saturating_sub(visible.saturating_sub(1));
+            let width = terminal::size()?.0 as usize;
+            let title_width = (width / 3).clamp(18, 42);
+            let path_width = width.saturating_sub(title_width + 17).max(8);
             for (position, index) in rows.iter().enumerate().skip(start).take(visible) {
                 let s = &sessions[*index];
                 let mark = if position == selected { ">" } else { " " };
-                let status = if s.archived { "Archived" } else { "Active" };
-                let provider = s.provider.as_deref().unwrap_or("unknown");
+                let title: String = s.title.chars().take(title_width).collect();
+                let path: String = s.cwd.chars().take(path_width).collect();
                 lines.push(format!(
-                    "{mark} {}  {}  {}  [{} · {}]",
-                    s.id,
+                    "{mark} {:<12} {:<title_width$} {path}",
                     format_age(&s.updated),
-                    s.cwd,
-                    status,
-                    provider
+                    title
                 ));
             }
+            lines.push(String::new());
+            lines.push(
+                "enter resume    esc cancel    tab focus filter    ←/→ change option    ↑/↓ browse"
+                    .into(),
+            );
         }
         draw(&lines)?;
         match event::read()? {
             Event::Key(KeyEvent {
                 code: KeyCode::Esc, ..
+            }) => return Ok(None),
+            Event::Key(KeyEvent {
+                code: KeyCode::Char('c'),
+                modifiers: KeyModifiers::CONTROL,
+                ..
             }) => return Ok(None),
             Event::Key(KeyEvent {
                 code: KeyCode::Tab, ..
@@ -286,6 +314,31 @@ pub fn session_picker(sessions: &[SessionChoice], current_dir: &str) -> Result<O
                 code: KeyCode::Enter,
                 ..
             }) if !rows.is_empty() => return Ok(Some(rows[selected])),
+            Event::Key(KeyEvent {
+                code: KeyCode::Backspace,
+                ..
+            }) => {
+                search.pop();
+                selected = 0;
+            }
+            Event::Key(KeyEvent {
+                code: KeyCode::Char('u'),
+                modifiers: KeyModifiers::CONTROL,
+                ..
+            }) => {
+                search.clear();
+                selected = 0;
+            }
+            Event::Key(KeyEvent {
+                code: KeyCode::Char(ch),
+                modifiers,
+                ..
+            }) if !modifiers.contains(KeyModifiers::CONTROL)
+                && !modifiers.contains(KeyModifiers::ALT) =>
+            {
+                search.push(ch);
+                selected = 0;
+            }
             Event::Resize(_, _) => {}
             _ => {}
         }
@@ -302,7 +355,21 @@ fn draw(lines: &[String]) -> Result<()> {
             .take(width.saturating_sub(1) as usize)
             .collect();
         execute!(out, MoveTo(0, row as u16))?;
-        write!(out, "{clipped}")?;
+        if line.starts_with("> ") {
+            execute!(
+                out,
+                crossterm::style::SetBackgroundColor(crossterm::style::Color::Rgb {
+                    r: 85,
+                    g: 155,
+                    b: 210
+                }),
+                crossterm::style::SetForegroundColor(crossterm::style::Color::Black)
+            )?;
+            write!(out, "{clipped:<padding$}", padding = width as usize)?;
+            execute!(out, crossterm::style::ResetColor)?;
+        } else {
+            write!(out, "{clipped}")?;
+        }
     }
     out.flush()?;
     Ok(())

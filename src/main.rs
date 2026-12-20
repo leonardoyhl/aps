@@ -250,11 +250,11 @@ fn resume(session_id: Option<String>, store: &mut Store, home: Option<&Path>) ->
             .iter()
             .map(|s| tui::SessionChoice {
                 id: s.id.clone(),
+                title: s.title.clone(),
                 cwd: s.cwd.clone(),
                 updated: s.updated.clone(),
                 created: s.created.clone(),
                 archived: s.archived,
-                provider: s.provider.clone(),
             })
             .collect();
         let cwd = env::current_dir()?.to_string_lossy().into_owned();
@@ -279,6 +279,7 @@ fn resume(session_id: Option<String>, store: &mut Store, home: Option<&Path>) ->
 #[derive(Clone)]
 struct Session {
     id: String,
+    title: String,
     cwd: String,
     updated: String,
     created: String,
@@ -337,8 +338,11 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
                             .get("model_provider")
                             .and_then(|x| x.as_str())
                             .map(str::to_string);
+                        let title =
+                            session_title(&contents, m.get("title").and_then(|x| x.as_str()), &id);
                         out.push(Session {
                             id,
+                            title,
                             cwd,
                             updated,
                             created,
@@ -354,6 +358,51 @@ fn find_sessions(home: Option<&Path>) -> Result<Vec<Session>> {
     out.sort_by(|a, b| b.updated.cmp(&a.updated));
     Ok(out)
 }
+
+fn session_title(contents: &str, metadata_title: Option<&str>, fallback: &str) -> String {
+    let title = metadata_title
+        .map(str::to_string)
+        .or_else(|| {
+            contents.lines().skip(1).find_map(|line| {
+                let value: serde_json::Value = serde_json::from_str(line).ok()?;
+                let payload = value.get("payload")?;
+                let event_type = payload.get("type")?.as_str()?;
+                if event_type == "user_message" {
+                    return payload
+                        .get("message")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                }
+                if event_type == "message"
+                    && payload.get("role").and_then(|v| v.as_str()) == Some("user")
+                {
+                    return payload
+                        .get("content")
+                        .and_then(|content| content.as_array())
+                        .and_then(|items| {
+                            items.iter().find_map(|item| {
+                                item.get("text")
+                                    .and_then(|v| v.as_str())
+                                    .map(str::to_string)
+                            })
+                        });
+                }
+                None
+            })
+        })
+        .unwrap_or_else(|| fallback.to_string());
+    let cleaned = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = cleaned.chars();
+    let short: String = chars.by_ref().take(72).collect();
+    if chars.next().is_some() {
+        format!("{short}…")
+    } else if short.is_empty() {
+        fallback.to_string()
+    } else {
+        short
+    }
+}
+
 fn collect_jsonl(dir: &Path, out: &mut Vec<PathBuf>) {
     if let Ok(entries) = fs::read_dir(dir) {
         for e in entries.flatten() {

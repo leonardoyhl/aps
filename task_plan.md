@@ -7,6 +7,7 @@ Optimize the Rust `aps` CLI according to the requested changes.
 3. [x] Replace session selection with keyboard TUI and cycling filters.
 4. [x] Replace provider/alias add prompts with keyboard TUI forms.
 5. [x] Update documentation and run formatting/compile checks.
+6. [x] Align the resume picker with Codex: horizontal filter options, searchable sessions, and time/name/path columns.
 
 ## Errors encountered
 

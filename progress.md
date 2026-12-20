@@ -7,3 +7,7 @@
 - Updated README with new storage path, migration, and key bindings.
 - `cargo check` and `cargo fmt --check` passed.
 - Final checks for the optimization pass: `cargo check`, `cargo fmt --check`, and `git diff --check` passed without warnings.
+
+- Updated resume picker to show Codex-style horizontal filter options, type-to-search, and time/session-name/path columns with selected-row highlighting.
+- Session names come from metadata when available, otherwise from the first user message.
+- `cargo check`, `cargo fmt --check`, and `git diff --check` passed.

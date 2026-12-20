@@ -67,7 +67,7 @@ where
             String::new(),
             "Use ↑/↓ or Tab to move. ←/→ moves the text cursor. Enter advances.".into(),
         ];
-        lines.push("Ctrl+S saves · Esc cancels".into());
+        lines.push("Ctrl+S saves · Esc/Ctrl+C cancels".into());
         for (i, label) in labels.iter().enumerate() {
             let rendered: Vec<char> = if secrets.get(i).copied().unwrap_or(false) {
                 vec!['•'; values[i].len()]
@@ -108,6 +108,9 @@ where
         match event::read()? {
             Event::Key(key) => match key.code {
                 KeyCode::Esc => return Ok(None),
+                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    return Ok(None);
+                }
                 KeyCode::Tab => focus = (focus + 1) % (labels.len() + 2),
                 KeyCode::BackTab => {
                     focus = if focus == 0 {
@@ -433,7 +436,14 @@ impl DrawState {
             execute!(out, MoveTo(0, row as u16), Clear(ClearType::CurrentLine))?;
             if let Some(line) = line {
                 let clipped = truncate_display(line, width.saturating_sub(1) as usize);
-                if line.starts_with("> ") {
+                if line.starts_with("Validation failed: ") {
+                    execute!(
+                        out,
+                        crossterm::style::SetForegroundColor(crossterm::style::Color::Red)
+                    )?;
+                    write!(out, "{clipped}")?;
+                    execute!(out, crossterm::style::ResetColor)?;
+                } else if line.starts_with("> ") {
                     execute!(
                         out,
                         crossterm::style::SetBackgroundColor(crossterm::style::Color::Rgb {

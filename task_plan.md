@@ -2,7 +2,7 @@
 
 Optimize the Rust `aps` CLI according to the requested changes.
 
-1. [x] Move config persistence to `~/.aps/` and migrate existing platform-config data.
+1. [x] Use `~/.aps/` as the sole APS config directory.
 2. [x] Mark the active provider in provider listings.
 3. [x] Replace session selection with keyboard TUI and cycling filters.
 4. [x] Replace provider/alias add prompts with keyboard TUI forms.

@@ -521,24 +521,13 @@ fn config_path() -> Result<PathBuf> {
         .join(".aps")
         .join("config.json"))
 }
-fn legacy_config_path() -> Result<PathBuf> {
-    Ok(dirs::config_dir()
-        .ok_or_else(|| anyhow!("cannot find user config directory"))?
-        .join("aps")
-        .join("config.json"))
-}
 fn load_store() -> Result<Store> {
     let p = config_path()?;
     if p.exists() {
-        return Ok(serde_json::from_slice(&fs::read(p)?)?);
+        Ok(serde_json::from_slice(&fs::read(p)?)?)
+    } else {
+        Ok(Store::default())
     }
-    let old = legacy_config_path()?;
-    if old.exists() {
-        let store: Store = serde_json::from_slice(&fs::read(old)?)?;
-        save_store(&store)?;
-        return Ok(store);
-    }
-    Ok(Store::default())
 }
 fn save_store(s: &Store) -> Result<()> {
     let p = config_path()?;

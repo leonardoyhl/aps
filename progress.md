@@ -1,6 +1,6 @@
 # Progress
 
-- Changed APS config path to `~/.aps/config.json`; first load migrates existing platform-config data without deleting the old file.
+- APS config path is `~/.aps/config.json`; removed old-directory fallback and migration.
 - Provider list now marks the active provider with `*`.
 - Added crossterm keyboard TUI for session selection and filter cycling.
 - Replaced provider and alias add prompts with editable keyboard forms; API key is masked during entry.

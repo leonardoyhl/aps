@@ -11,3 +11,5 @@
 - Updated resume picker to show Codex-style horizontal filter options, type-to-search, and time/session-name/path columns with selected-row highlighting.
 - Session names come from metadata when available, otherwise from the first user message.
 - `cargo check`, `cargo fmt --check`, and `git diff --check` passed.
+
+- Added `provider remove <id>` and `aps codex remove <id>`; removing the active provider clears selection.

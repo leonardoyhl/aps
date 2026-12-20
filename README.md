@@ -15,11 +15,12 @@ The `codex` CLI must be available on `PATH` when launching or resuming Codex.
 ```sh
 aps codex provider add
 aps codex provider list
+aps codex provider remove <id>
 aps codex provider use            # interactive selection
 aps codex provider use <id>
 ```
 
-Short forms are `aps codex add`, `aps codex list`, and `aps codex use [id]`. Provider details are stored in `~/.aps/config.json`. Provider listing includes API keys and marks the active provider with `*`; on Unix the config file is restricted to the current user. `aps` launches Codex with the selected provider's `OPENAI_BASE_URL` and `OPENAI_API_KEY` environment variables.
+Short forms are `aps codex add`, `aps codex list`, `aps codex remove <id>`, and `aps codex use [id]`. Removing the active provider also clears the active selection. Provider details are stored in `~/.aps/config.json`. Provider listing includes API keys and marks the active provider with `*`; on Unix the config file is restricted to the current user. `aps` launches Codex with the selected provider's `OPENAI_BASE_URL` and `OPENAI_API_KEY` environment variables.
 
 The provider add form is keyboard driven: Tab/Up/Down move between fields, Enter advances, and Ctrl+S saves. Leaving ID empty derives it from an ASCII name where possible. API key text is masked while editing.
 

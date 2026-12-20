@@ -11,3 +11,5 @@
 - Typing filters session title, path, and ID; Ctrl+U clears the query.
 
 - APS reads and writes config only at `~/.aps/config.json`; no fallback or migration from former platform config directories.
+
+- Provider removal is available as `aps codex provider remove <id>` and short form `aps codex remove <id>`; deleting the active provider clears the selection.

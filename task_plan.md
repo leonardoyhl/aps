@@ -15,3 +15,5 @@ Optimize the Rust `aps` CLI according to the requested changes.
 |---|---|---|
 | Cargo attempted a stale proxy port | 1 | Use the current `HTTPS_PROXY` value as `CARGO_HTTP_PROXY`. |
 | First compile caught tuple-loop and stale resume tuple syntax | 1 | Corrected the form defaults enumeration and removed the leftover tuple call. |
+
+7. [x] Add long and short provider removal commands and clear active state when needed.

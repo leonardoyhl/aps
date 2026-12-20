@@ -48,6 +48,8 @@ enum CodexCommand {
     List,
     /// Short form of `provider add`.
     Add,
+    /// Short form of `provider remove`.
+    Remove { provider_id: String },
     /// Short form of `provider use`.
     Use { provider_id: Option<String> },
     /// Short form of `session resume`.
@@ -57,6 +59,7 @@ enum CodexCommand {
 enum ProviderCommand {
     Add,
     List,
+    Remove { provider_id: String },
     Use { provider_id: Option<String> },
 }
 #[derive(Subcommand)]
@@ -131,6 +134,9 @@ fn dispatch(cmd: CodexCommand, store: &mut Store, home: Option<&Path>) -> Result
         CodexCommand::Alias { command } => alias_cmd(command, store),
         CodexCommand::List => provider(ProviderCommand::List, store),
         CodexCommand::Add => provider(ProviderCommand::Add, store),
+        CodexCommand::Remove { provider_id } => {
+            provider(ProviderCommand::Remove { provider_id }, store)
+        }
         CodexCommand::Use { provider_id } => provider(ProviderCommand::Use { provider_id }, store),
         CodexCommand::Resume { session_id } => resume(session_id, store, home),
     }
@@ -198,6 +204,19 @@ fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
                     active, p.id, p.name, p.base_url, p.api_key
                 );
             }
+            Ok(0)
+        }
+        ProviderCommand::Remove { provider_id } => {
+            let id = provider_id.to_lowercase();
+            let Some(index) = store.providers.iter().position(|p| p.id == id) else {
+                bail!("unknown provider: {provider_id}");
+            };
+            let removed = store.providers.remove(index);
+            if store.current_provider.as_deref() == Some(removed.id.as_str()) {
+                store.current_provider = None;
+            }
+            save_store(store)?;
+            println!("Removed provider {} ({})", removed.name, removed.id);
             Ok(0)
         }
         ProviderCommand::Use { provider_id } => {

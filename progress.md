@@ -23,3 +23,5 @@
 
 - Resume filters keep Cwd/All and Active/Archived only; paths show their final one or two components.
 - Selection highlighting now avoids character-count padding that could wrap wide glyphs into the next row.
+
+- Collapsed resume entries sharing a normalized session name and working directory after the selected sort order, retaining the newest match.

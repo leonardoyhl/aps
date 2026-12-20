@@ -22,3 +22,5 @@
 
 - Resume filters provide Cwd/All, Active/Archived, and Updated/Created; paths are shortened to final components.
 - Selection styling no longer pads rows by character count, avoiding terminal wrapping on wide glyphs.
+
+- Distinct session IDs can share the same user-facing name and CWD; the picker now collapses those rows after sorting and keeps the first (newest under the active sort).

@@ -30,7 +30,7 @@ The provider add form is keyboard driven: Tab/Up/Down move between fields, Enter
 aps codex session resume [session-id]
 ```
 
-With no ID, a keyboard TUI supports Up/Down session selection, typing to search session name/path, Tab to focus the Directory/Status/Sort filters, Left/Right to change a filter value, Enter to resume, and Esc/Ctrl+C to cancel. The list shows updated time, session name (from Codex state metadata, with first user message fallback), and working-directory path. Empty sessions and internal tool messages are omitted. The filters are Cwd/All, Active/Archived, and Updated/Created. Paths are shortened to their final one or two components. For a session recorded with a different provider from the selected one, APS runs `codex fork <session-id>` under the selected provider. Otherwise it runs `codex resume <session-id>`.
+With no ID, a keyboard TUI supports Up/Down session selection, typing to search session name/path, Tab to focus the Directory/Status/Sort filters, Left/Right to change a filter value, Enter to resume, and Esc/Ctrl+C to cancel. The list shows updated time, session name (from Codex state metadata, with first user message fallback), and working-directory path. Empty sessions and internal tool messages are omitted. The filters are Cwd/All, Active/Archived, and Updated/Created. Duplicate sessions with the same normalized name and working directory are collapsed to the newest match. Paths are shortened to their final one or two components. For a session recorded with a different provider from the selected one, APS runs `codex fork <session-id>` under the selected provider. Otherwise it runs `codex resume <session-id>`.
 
 ## Aliases / separate Codex homes
 

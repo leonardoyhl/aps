@@ -34,15 +34,6 @@ impl Drop for TerminalGuard {
     }
 }
 
-pub fn form(
-    title: &str,
-    labels: &[&str],
-    secrets: &[bool],
-    defaults: &[String],
-) -> Result<Option<Vec<String>>> {
-    form_with_validation(title, labels, secrets, defaults, |_| Ok(()))
-}
-
 pub fn form_with_validation<F>(
     title: &str,
     labels: &[&str],

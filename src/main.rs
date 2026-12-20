@@ -738,42 +738,24 @@ fn alias_cmd(cmd: AliasCommand, store: &mut Store) -> Result<u8> {
             Ok(0)
         }
         AliasCommand::Add => {
-            let Some(values) = tui::form(
+            let Some(values) = tui::form_with_validation(
                 "Add Codex alias / separate home",
                 &["Alias name", "HOME (blank = ~/.<name>)"],
                 &[false, false],
                 &[String::new(), String::new()],
+                |values| build_codex_alias(values, store).map(|_| ()),
             )?
             else {
                 return Ok(0);
             };
-            let name = values[0].trim().to_string();
-            validate_alias(&name)?;
-            let home = if values[1].trim().is_empty() {
-                dirs::home_dir()
-                    .ok_or_else(|| anyhow!("cannot find home directory"))?
-                    .join(format!(".{name}"))
-            } else {
-                PathBuf::from(values[1].trim())
-            };
-            if store
-                .aliases
-                .iter()
-                .any(|a| a.agent == "codex" && a.name == name)
-            {
-                bail!("alias already exists");
-            }
+            let alias = build_codex_alias(&values, store)?;
+            let name = alias.name.clone();
             println!(
                 "Add shell alias `alias {name}='aps launch {name}'` to your shell startup file?"
             );
             if dialoguer::Confirm::new().default(true).interact()? {
-                fs::create_dir_all(&home)?;
-                store.aliases.push(Alias {
-                    agent: "codex".to_string(),
-                    name: name.clone(),
-                    home,
-                    extra: BTreeMap::new(),
-                });
+                fs::create_dir_all(&alias.home)?;
+                store.aliases.push(alias);
                 save_store(store)?;
                 append_shell_alias(&name)?;
                 println!("Added {name}. Restart your shell or run `aps launch {name}`.");
@@ -782,6 +764,41 @@ fn alias_cmd(cmd: AliasCommand, store: &mut Store) -> Result<u8> {
         }
     }
 }
+
+fn build_codex_alias(values: &[String], store: &Store) -> Result<Alias> {
+    if values.len() < 2 {
+        bail!("alias form is missing fields");
+    }
+    let name = values[0].trim().to_string();
+    validate_alias(&name)?;
+    if ["codex", "launch", "help"].contains(&name.as_str()) {
+        bail!("`{name}` is reserved by APS");
+    }
+    if store
+        .aliases
+        .iter()
+        .any(|a| a.agent == "codex" && a.name == name)
+    {
+        bail!("alias already exists: {name}");
+    }
+    let home = if values[1].trim().is_empty() {
+        dirs::home_dir()
+            .ok_or_else(|| anyhow!("cannot find home directory"))?
+            .join(format!(".{name}"))
+    } else {
+        PathBuf::from(values[1].trim())
+    };
+    if home.exists() && !home.is_dir() {
+        bail!("HOME must be a directory: {}", home.display());
+    }
+    Ok(Alias {
+        agent: "codex".to_string(),
+        name,
+        home,
+        extra: BTreeMap::new(),
+    })
+}
+
 fn launch_alias(store: &Store, name: &str, args: &[String]) -> Result<u8> {
     let a = store
         .aliases

@@ -20,7 +20,7 @@ aps codex provider use            # interactive selection
 aps codex provider use <id>
 ```
 
-Short forms are `aps codex add`, `aps codex list`, `aps codex remove <id>`, and `aps codex use [id]`. Removing the active provider also clears the active selection. Provider details are stored in `~/.aps/config.json`. Provider listing includes API keys and marks the active provider with `*`; on Unix the config file is restricted to the current user. `aps` launches Codex with the selected provider's `OPENAI_BASE_URL` and `OPENAI_API_KEY` environment variables.
+Short forms are `aps codex add`, `aps codex list`, `aps codex remove <id>`, and `aps codex use [id]`. APS records providers and aliases in `~/.aps/config.json`; Codex's own provider configuration and active-provider selection are written to the applicable `CODEX_HOME/config.toml`. `provider add` adds the provider's name and base URL there, and `provider use` also sets `model_provider` and writes the API key to `model_providers.<id>.experimental_bearer_token`. Existing Codex TOML settings and comments are preserved. Provider listing includes API keys and marks the provider selected in that Codex home with `*`; on Unix the APS config file is restricted to the current user.
 
 The provider add form is keyboard driven: Tab/Up/Down move between fields, Enter advances, and Ctrl+S saves. Leaving ID empty derives it from an ASCII name where possible. API key text is masked while editing.
 
@@ -42,4 +42,4 @@ aps codex2 provider use <id>
 aps codex2 session resume
 ```
 
-Alias creation uses the same keyboard form for its name and home directory (blank HOME defaults to `~/.<alias-name>`), creates that directory after confirmation, and offers to append an `aps alias <name>` shell alias to `~/.zshrc` or `~/.bashrc`. Separate homes keep Codex's own settings and sessions apart.
+Alias creation uses the same keyboard form for its name and home directory (blank HOME defaults to `~/.<alias-name>`), creates that directory after confirmation, and offers to append an `aps alias <name>` shell alias to `~/.zshrc` or `~/.bashrc`. Provider add/use/list operations invoked through an alias use that alias's `CODEX_HOME`, so each home tracks its own active provider and TOML configuration. Separate homes keep Codex's own settings and sessions apart.

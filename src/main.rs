@@ -5,11 +5,12 @@ mod tui;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     env, fs,
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
+use toml_edit::{DocumentMut, Item, Table, value};
 use unicode_width::UnicodeWidthStr;
 
 #[derive(Parser)]
@@ -75,23 +76,38 @@ enum AliasCommand {
     List,
 }
 
+fn default_agent() -> String {
+    "codex".to_string()
+}
+
 #[derive(Default, Serialize, Deserialize)]
 struct Store {
     providers: Vec<Provider>,
+    // Kept for existing JSON stores; home-specific activation is read from Codex config.toml.
     current_provider: Option<String>,
     aliases: Vec<Alias>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_json::Value>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Provider {
+    #[serde(default = "default_agent")]
+    agent: String,
     id: String,
     name: String,
     base_url: String,
     api_key: String,
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_json::Value>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Alias {
+    #[serde(default = "default_agent")]
+    agent: String,
     name: String,
     home: PathBuf,
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_json::Value>,
 }
 
 fn main() -> ExitCode {
@@ -122,29 +138,28 @@ fn run() -> Result<u8> {
     match cli.command {
         Some(RootCommand::Alias { name, args }) => launch_alias(&store, &name, &args),
         Some(RootCommand::Codex { command }) => dispatch(command, &mut store, home.as_deref()),
-        None => {
-            let active = active_provider(&store);
-            run_codex(&[], home.as_deref(), active)
-        }
+        None => run_codex(&[], home.as_deref()),
     }
 }
 fn dispatch(cmd: CodexCommand, store: &mut Store, home: Option<&Path>) -> Result<u8> {
     match cmd {
-        CodexCommand::Provider { command } => provider(command, store),
+        CodexCommand::Provider { command } => provider(command, store, home),
         CodexCommand::Session { command } => match command {
             SessionCommand::Resume { session_id } => resume(session_id, store, home),
         },
         CodexCommand::Alias { command } => alias_cmd(command, store),
-        CodexCommand::List => provider(ProviderCommand::List, store),
-        CodexCommand::Add => provider(ProviderCommand::Add, store),
+        CodexCommand::List => provider(ProviderCommand::List, store, home),
+        CodexCommand::Add => provider(ProviderCommand::Add, store, home),
         CodexCommand::Remove { provider_id } => {
-            provider(ProviderCommand::Remove { provider_id }, store)
+            provider(ProviderCommand::Remove { provider_id }, store, home)
         }
-        CodexCommand::Use { provider_id } => provider(ProviderCommand::Use { provider_id }, store),
+        CodexCommand::Use { provider_id } => {
+            provider(ProviderCommand::Use { provider_id }, store, home)
+        }
         CodexCommand::Resume { session_id } => resume(session_id, store, home),
     }
 }
-fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
+fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Result<u8> {
     match cmd {
         ProviderCommand::Add => {
             let Some(values) = tui::form(
@@ -169,40 +184,70 @@ fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
                 bail!("enter an ID for names that cannot be converted automatically");
             }
             validate_id(&id)?;
+            if ["openai", "ollama", "lmstudio"].contains(&id.as_str()) {
+                bail!("`{id}` is reserved by Codex and cannot be overridden");
+            }
             let base_url = values[2].trim().to_string();
             let api_key = values[3].clone();
             if base_url.is_empty() || api_key.is_empty() {
                 bail!("Base URL and API Key are required");
             }
-            if store.providers.iter().any(|p| p.id == id) {
-                bail!("provider ID already exists: {id}");
+            if store
+                .providers
+                .iter()
+                .any(|p| p.agent == "codex" && p.id == id)
+            {
+                bail!("Codex provider ID already exists: {id}");
             }
-            store.providers.push(Provider {
+            if codex_provider_config_exists(home, &id)? {
+                bail!(
+                    "Codex config already has a provider named `{id}`; choose a different ID to avoid overwriting it"
+                );
+            }
+            let p = Provider {
+                agent: "codex".to_string(),
                 id,
                 name,
                 base_url,
                 api_key,
-            });
-            save_store(store)?;
-            println!("Provider added.");
+                extra: BTreeMap::new(),
+            };
+            store.providers.push(p.clone());
+            if let Err(error) = save_store(store) {
+                store.providers.pop();
+                return Err(error);
+            }
+            if let Err(error) = write_codex_provider_config(&p, home, false) {
+                store
+                    .providers
+                    .retain(|item| !(item.agent == "codex" && item.id == p.id));
+                save_store(store)
+                    .context("roll back APS provider after Codex config write failed")?;
+                return Err(error);
+            }
+            println!("Provider added to APS and Codex config.");
             Ok(0)
         }
         ProviderCommand::List => {
-            if store.providers.is_empty() {
-                println!("No providers configured.");
-                return Ok(0);
-            }
-            let name_width = store
+            let providers: Vec<_> = store
                 .providers
                 .iter()
-                .map(|provider| UnicodeWidthStr::width(provider.name.as_str()))
+                .filter(|p| p.agent == "codex")
+                .collect();
+            if providers.is_empty() {
+                println!("No Codex providers configured.");
+                return Ok(0);
+            }
+            let active_id = selected_provider_id(store, home)?;
+            let name_width = providers
+                .iter()
+                .map(|p| UnicodeWidthStr::width(p.name.as_str()))
                 .max()
                 .unwrap_or(4)
                 .max(24);
-            let url_width = store
-                .providers
+            let url_width = providers
                 .iter()
-                .map(|provider| UnicodeWidthStr::width(provider.base_url.as_str()))
+                .map(|p| UnicodeWidthStr::width(p.base_url.as_str()))
                 .max()
                 .unwrap_or(8)
                 .max(36);
@@ -213,8 +258,8 @@ fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
                 display_pad("NAME", name_width),
                 display_pad("BASE URL", url_width)
             );
-            for p in &store.providers {
-                let active = if store.current_provider.as_deref() == Some(p.id.as_str()) {
+            for p in providers {
+                let active = if active_id.as_deref() == Some(p.id.as_str()) {
                     "*"
                 } else {
                     ""
@@ -232,10 +277,31 @@ fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
         }
         ProviderCommand::Remove { provider_id } => {
             let id = provider_id.to_lowercase();
-            let Some(index) = store.providers.iter().position(|p| p.id == id) else {
-                bail!("unknown provider: {provider_id}");
+            let Some(index) = store
+                .providers
+                .iter()
+                .position(|p| p.agent == "codex" && p.id == id)
+            else {
+                bail!("unknown Codex provider: {provider_id}");
             };
-            let removed = store.providers.remove(index);
+            let removed = store.providers[index].clone();
+            let mut homes: Vec<Option<PathBuf>> = vec![None];
+            if let Some(home) = home {
+                let explicit = Some(home.to_path_buf());
+                if !homes.contains(&explicit) {
+                    homes.push(explicit);
+                }
+            }
+            for alias in store.aliases.iter().filter(|a| a.agent == "codex") {
+                let home_path = Some(alias.home.clone());
+                if !homes.contains(&home_path) {
+                    homes.push(home_path);
+                }
+            }
+            for codex_home in &homes {
+                remove_codex_provider_config(&removed, codex_home.as_deref())?;
+            }
+            store.providers.remove(index);
             if store.current_provider.as_deref() == Some(removed.id.as_str()) {
                 store.current_provider = None;
             }
@@ -248,25 +314,37 @@ fn provider(cmd: ProviderCommand, store: &mut Store) -> Result<u8> {
                 store
                     .providers
                     .iter()
-                    .find(|p| p.id == id.to_lowercase())
+                    .find(|p| p.agent == "codex" && p.id == id.to_lowercase())
                     .cloned()
-                    .ok_or_else(|| anyhow!("unknown provider: {id}"))?
+                    .ok_or_else(|| anyhow!("unknown Codex provider: {id}"))?
             } else {
                 choose_provider(store)?
             };
-            store.current_provider = Some(p.id.clone());
-            save_store(store)?;
-            println!("Using provider {} ({})", p.name, p.id);
+            write_codex_provider_config(&p, home, true)?;
+            if home.is_none() {
+                store.current_provider = Some(p.id.clone());
+                save_store(store)?;
+            }
+            println!(
+                "Using Codex provider {} ({}) in {}",
+                p.name,
+                p.id,
+                codex_home_path(home)?.display()
+            );
             Ok(0)
         }
     }
 }
 fn choose_provider(store: &Store) -> Result<Provider> {
-    if store.providers.is_empty() {
-        bail!("add a provider first with `aps codex provider add`");
-    }
-    let labels: Vec<_> = store
+    let providers: Vec<_> = store
         .providers
+        .iter()
+        .filter(|p| p.agent == "codex")
+        .collect();
+    if providers.is_empty() {
+        bail!("add a Codex provider first with `aps codex provider add`");
+    }
+    let labels: Vec<_> = providers
         .iter()
         .map(|p| format!("{} ({}) — {}", p.name, p.id, p.base_url))
         .collect();
@@ -275,7 +353,7 @@ fn choose_provider(store: &Store) -> Result<Provider> {
         .items(&labels)
         .default(0)
         .interact()?;
-    Ok(store.providers[i].clone())
+    Ok(providers[i].clone())
 }
 fn resume(session_id: Option<String>, store: &mut Store, home: Option<&Path>) -> Result<u8> {
     let sessions = find_sessions(home)?;
@@ -307,16 +385,16 @@ fn resume(session_id: Option<String>, store: &mut Store, home: Option<&Path>) ->
         let s = &sessions[i];
         (s.id.clone(), s.cwd.clone(), s.provider.clone())
     };
-    let active = active_provider(store);
+    let active = active_provider(store, home)?;
     let active_id = active.map(|p| p.id.as_str());
     if provider_id
         .as_deref()
         .is_some_and(|id| Some(id) != active_id)
     {
-        let p = active.ok_or_else(|| anyhow!("select a provider with `aps codex provider use` before resuming a session from another provider"))?;
-        run_codex(&["fork", &id], home, Some(p))
+        active.ok_or_else(|| anyhow!("select a provider with `aps codex provider use` before resuming a session from another provider"))?;
+        run_codex(&["fork", &id], home)
     } else {
-        run_codex(&["resume", &id], home, active)
+        run_codex(&["resume", &id], home)
     }
 }
 #[derive(Clone)]
@@ -636,7 +714,7 @@ fn collect_jsonl(dir: &Path, out: &mut Vec<PathBuf>) {
 fn alias_cmd(cmd: AliasCommand, store: &mut Store) -> Result<u8> {
     match cmd {
         AliasCommand::List => {
-            for a in &store.aliases {
+            for a in store.aliases.iter().filter(|a| a.agent == "codex") {
                 println!("{:<16} {}", a.name, a.home.display());
             }
             Ok(0)
@@ -660,7 +738,11 @@ fn alias_cmd(cmd: AliasCommand, store: &mut Store) -> Result<u8> {
             } else {
                 PathBuf::from(values[1].trim())
             };
-            if store.aliases.iter().any(|a| a.name == name) {
+            if store
+                .aliases
+                .iter()
+                .any(|a| a.agent == "codex" && a.name == name)
+            {
                 bail!("alias already exists");
             }
             println!(
@@ -669,8 +751,10 @@ fn alias_cmd(cmd: AliasCommand, store: &mut Store) -> Result<u8> {
             if dialoguer::Confirm::new().default(true).interact()? {
                 fs::create_dir_all(&home)?;
                 store.aliases.push(Alias {
+                    agent: "codex".to_string(),
                     name: name.clone(),
                     home,
+                    extra: BTreeMap::new(),
                 });
                 save_store(store)?;
                 append_shell_alias(&name)?;
@@ -684,11 +768,11 @@ fn launch_alias(store: &Store, name: &str, args: &[String]) -> Result<u8> {
     let a = store
         .aliases
         .iter()
-        .find(|a| a.name == name)
+        .find(|a| a.agent == "codex" && a.name == name)
         .ok_or_else(|| anyhow!("unknown alias: {name}"))?;
     fs::create_dir_all(&a.home)?;
     if args.is_empty() {
-        return run_codex(&[], Some(&a.home), active_provider(store));
+        return run_codex(&[], Some(&a.home));
     }
     let exe = env::current_exe().context("locate aps executable")?;
     let mut argv = args.to_vec();
@@ -718,15 +802,11 @@ fn append_shell_alias(name: &str) -> Result<()> {
         .write_all(line.as_bytes())?;
     Ok(())
 }
-fn run_codex(args: &[&str], home: Option<&Path>, provider: Option<&Provider>) -> Result<u8> {
+fn run_codex(args: &[&str], home: Option<&Path>) -> Result<u8> {
     let mut c = Command::new("codex");
     c.args(args);
     if let Some(h) = home {
         c.env("CODEX_HOME", h);
-    }
-    if let Some(p) = provider {
-        c.env("OPENAI_BASE_URL", &p.base_url)
-            .env("OPENAI_API_KEY", &p.api_key);
     }
     let status = c
         .status()
@@ -757,6 +837,147 @@ fn save_store(s: &Store) -> Result<()> {
         fs::set_permissions(p, fs::Permissions::from_mode(0o600))?;
     }
     Ok(())
+}
+
+fn codex_home_path(home: Option<&Path>) -> Result<PathBuf> {
+    if let Some(home) = home {
+        return Ok(home.to_path_buf());
+    }
+    Ok(dirs::home_dir()
+        .ok_or_else(|| anyhow!("cannot find home directory"))?
+        .join(".codex"))
+}
+
+fn codex_config_path(home: Option<&Path>) -> Result<PathBuf> {
+    Ok(codex_home_path(home)?.join("config.toml"))
+}
+
+fn read_codex_config(home: Option<&Path>) -> Result<DocumentMut> {
+    let path = codex_config_path(home)?;
+    if !path.exists() {
+        return Ok(DocumentMut::new());
+    }
+    fs::read_to_string(&path)
+        .with_context(|| format!("read Codex config {}", path.display()))?
+        .parse::<DocumentMut>()
+        .with_context(|| format!("parse Codex config {}", path.display()))
+}
+
+fn codex_provider_config_exists(home: Option<&Path>, id: &str) -> Result<bool> {
+    let doc = read_codex_config(home)?;
+    Ok(doc
+        .get("model_providers")
+        .and_then(Item::as_table)
+        .is_some_and(|providers| providers.contains_key(id)))
+}
+
+fn write_codex_provider_config(
+    provider: &Provider,
+    home: Option<&Path>,
+    activate: bool,
+) -> Result<()> {
+    let path = codex_config_path(home)?;
+    let mut doc = read_codex_config(home)?;
+    if doc.get("model_providers").is_none() {
+        doc["model_providers"] = Item::Table(Table::new());
+    }
+    let providers = doc["model_providers"]
+        .as_table_mut()
+        .ok_or_else(|| anyhow!("Codex config `model_providers` must be a TOML table"))?;
+    if let Some(existing) = providers.get(&provider.id) {
+        let matches_provider = existing.as_table().is_some_and(|section| {
+            section.get("name").and_then(Item::as_str) == Some(provider.name.as_str())
+                && section.get("base_url").and_then(Item::as_str)
+                    == Some(provider.base_url.as_str())
+        });
+        if !matches_provider {
+            bail!(
+                "Codex config already has a different provider named `{}`; refusing to overwrite it",
+                provider.id
+            );
+        }
+    }
+    if providers.get(&provider.id).is_none() {
+        providers.insert(&provider.id, Item::Table(Table::new()));
+    }
+    let section = providers
+        .get_mut(&provider.id)
+        .and_then(Item::as_table_mut)
+        .ok_or_else(|| {
+            anyhow!(
+                "Codex provider `{}` config must be a TOML table",
+                provider.id
+            )
+        })?;
+    section["name"] = value(&provider.name);
+    section["base_url"] = value(&provider.base_url);
+    if activate {
+        section["experimental_bearer_token"] = value(&provider.api_key);
+        doc["model_provider"] = value(&provider.id);
+    }
+    fs::create_dir_all(path.parent().expect("config path has parent"))?;
+    fs::write(&path, doc.to_string())
+        .with_context(|| format!("write Codex config {}", path.display()))?;
+    Ok(())
+}
+
+fn remove_codex_provider_config(provider: &Provider, home: Option<&Path>) -> Result<()> {
+    let path = codex_config_path(home)?;
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut doc = read_codex_config(home)?;
+    let mut removed_matching_provider = false;
+    if let Some(providers) = doc.get_mut("model_providers").and_then(Item::as_table_mut) {
+        if let Some(section) = providers.get(&provider.id) {
+            let matches_provider = section.as_table().is_some_and(|section| {
+                section.get("name").and_then(Item::as_str) == Some(provider.name.as_str())
+                    && section.get("base_url").and_then(Item::as_str)
+                        == Some(provider.base_url.as_str())
+            });
+            if matches_provider {
+                providers.remove(&provider.id);
+                removed_matching_provider = true;
+            }
+        }
+    }
+    let active_matches = doc
+        .get("model_provider")
+        .and_then(Item::as_str)
+        .is_some_and(|active| active == provider.id);
+    if active_matches
+        && (removed_matching_provider || !codex_provider_config_exists(home, &provider.id)?)
+    {
+        doc.as_table_mut().remove("model_provider");
+    }
+    if !removed_matching_provider && !active_matches {
+        return Ok(());
+    }
+    fs::write(&path, doc.to_string())
+        .with_context(|| format!("write Codex config {}", path.display()))?;
+    Ok(())
+}
+
+fn selected_provider_id(store: &Store, home: Option<&Path>) -> Result<Option<String>> {
+    let doc = read_codex_config(home)?;
+    if let Some(id) = doc.get("model_provider").and_then(Item::as_str) {
+        return Ok(Some(id.to_string()));
+    }
+    // Retain compatibility with APS's prior default-home state during transition.
+    if home.is_none() {
+        return Ok(store.current_provider.clone());
+    }
+    Ok(None)
+}
+
+fn active_provider<'a>(store: &'a Store, home: Option<&Path>) -> Result<Option<&'a Provider>> {
+    let id = selected_provider_id(store, home)?;
+    Ok(id.as_deref().and_then(|id| {
+        store
+            .providers
+            .iter()
+            .find(|provider| provider.agent == "codex" && provider.id == id)
+    }))
 }
 fn validate_id(s: &str) -> Result<()> {
     if s.is_empty()
@@ -792,11 +1013,4 @@ fn normalized_id(s: &str) -> String {
 fn display_pad(value: &str, width: usize) -> String {
     let padding = width.saturating_sub(UnicodeWidthStr::width(value));
     format!("{value}{}", " ".repeat(padding))
-}
-
-fn active_provider(store: &Store) -> Option<&Provider> {
-    store
-        .current_provider
-        .as_deref()
-        .and_then(|id| store.providers.iter().find(|p| p.id == id))
 }

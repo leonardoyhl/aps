@@ -29,3 +29,7 @@ Optimize the Rust `aps` CLI according to the requested changes.
 12. [x] Remove name/path-based collapsing; hide only Codex-linked subagents and Guardian review threads.
 
 13. [x] Optimize release binary size and measure before/after output.
+
+14. [x] Store provider and alias agent identifiers as extensible `agent` strings and preserve unknown JSON fields.
+15. [x] Apply Codex provider configuration to each effective `CODEX_HOME/config.toml`, preserving unrelated TOML settings.
+16. [x] Update provider and alias commands/documentation to filter Codex entries and report home-specific activation.

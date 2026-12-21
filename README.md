@@ -10,6 +10,8 @@ cargo install --path .
 
 The default build embeds SQLite and is self-contained. To reduce executable size by linking against the system SQLite library, build with `cargo build --release --no-default-features --features slim` or install with `cargo install --path . --no-default-features --features slim`. Slim builds require SQLite to be installed on the build and target systems.
 
+Pushing a version tag such as `v0.1.0` that matches the package version in `Cargo.toml` starts the GitHub Release workflow. It publishes Linux x86_64/ARM64, macOS Intel/Apple Silicon, and Windows x86_64 archives with SHA-256 checksums.
+
 The `codex` CLI must be available on `PATH` when launching or resuming Codex.
 
 ## Providers

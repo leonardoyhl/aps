@@ -12,6 +12,8 @@ The default build embeds SQLite and is self-contained. To reduce executable size
 
 Pushing a version tag such as `v0.1.0` that matches the package version in `Cargo.toml` starts the GitHub Release workflow. It publishes Linux x86_64/ARM64, macOS Intel/Apple Silicon, and Windows x86_64 archives with SHA-256 checksums.
 
+Release archive names use `aps-[version]-[os]-[arch]-[abi]`, for example `aps-0.1.0-linux-x86_64-gnu.tar.gz` and `aps-0.1.0-windows-x86_64-msvc.zip`.
+
 The `codex` CLI must be available on `PATH` when launching or resuming Codex.
 
 ## Providers

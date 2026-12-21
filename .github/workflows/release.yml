@@ -22,14 +22,19 @@ jobs:
         include:
           - runner: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            asset: linux-x86_64-gnu
           - runner: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
+            asset: linux-arm64-gnu
           - runner: macos-15-intel
             target: x86_64-apple-darwin
+            asset: macos-x86_64
           - runner: macos-15
             target: aarch64-apple-darwin
+            asset: macos-arm64
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
+            asset: windows-x86_64-msvc
 
     steps:
       - uses: actions/checkout@v4
@@ -56,26 +61,30 @@ jobs:
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
+          ASSET: ${{ matrix.asset }}
         run: |
           mkdir -p package dist
           cp "target/$TARGET/release/aps" package/aps
           cp README.md package/README.md
-          tar -czf "dist/aps-${GITHUB_REF_NAME}-${TARGET}.tar.gz" -C package aps README.md
+          version="${GITHUB_REF_NAME#v}"
+          tar -czf "dist/aps-${version}-${ASSET}.tar.gz" -C package aps README.md
 
       - name: Package Windows release
         if: runner.os == 'Windows'
         shell: pwsh
         env:
           TARGET: ${{ matrix.target }}
+          ASSET: ${{ matrix.asset }}
         run: |
           New-Item -ItemType Directory -Path package, dist -Force | Out-Null
           Copy-Item "target/$env:TARGET/release/aps.exe" package/aps.exe
           Copy-Item README.md package/README.md
-          Compress-Archive -Path package/aps.exe, package/README.md -DestinationPath "dist/aps-$env:GITHUB_REF_NAME-$env:TARGET.zip"
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          Compress-Archive -Path package/aps.exe, package/README.md -DestinationPath "dist/aps-$version-$env:ASSET.zip"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.target }}
+          name: release-${{ matrix.asset }}
           path: dist/*
           if-no-files-found: error
           retention-days: 1

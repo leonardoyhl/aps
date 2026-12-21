@@ -45,3 +45,4 @@ Optimize the Rust `aps` CLI according to the requested changes.
 26. [x] Keep bundled SQLite as the default and offer a smaller system-SQLite `slim` build mode.
 27. [x] Keep panic unwinding enabled so TUI terminal cleanup runs during panics.
 28. [x] Add a tag-triggered GitHub Release workflow for Linux, macOS, and Windows with checksummed archives.
+29. [x] Use readable OS/architecture/ABI names for release archives and omit the `v` prefix from filenames.

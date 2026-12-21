@@ -3,6 +3,7 @@ name = "aps"
 version = "0.1.0"
 edition = "2024"
 description = "Agent Provider Switch CLI for Codex"
+license = "MIT"
 
 [dependencies]
 anyhow = "1"

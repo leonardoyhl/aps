@@ -66,8 +66,9 @@ jobs:
           mkdir -p package dist
           cp "target/$TARGET/release/aps" package/aps
           cp README.md package/README.md
+          cp LICENSE package/LICENSE
           version="${GITHUB_REF_NAME#v}"
-          tar -czf "dist/aps-${version}-${ASSET}.tar.gz" -C package aps README.md
+          tar -czf "dist/aps-${version}-${ASSET}.tar.gz" -C package aps README.md LICENSE
 
       - name: Package Windows release
         if: runner.os == 'Windows'
@@ -79,8 +80,9 @@ jobs:
           New-Item -ItemType Directory -Path package, dist -Force | Out-Null
           Copy-Item "target/$env:TARGET/release/aps.exe" package/aps.exe
           Copy-Item README.md package/README.md
+          Copy-Item LICENSE package/LICENSE
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
-          Compress-Archive -Path package/aps.exe, package/README.md -DestinationPath "dist/aps-$version-$env:ASSET.zip"
+          Compress-Archive -Path package/aps.exe, package/README.md, package/LICENSE -DestinationPath "dist/aps-$version-$env:ASSET.zip"
 
       - uses: actions/upload-artifact@v4
         with:

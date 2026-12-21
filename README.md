@@ -4,6 +4,24 @@ A Rust CLI that switches Codex providers, resumes Codex sessions, and launches C
 
 ## Build and install
 
+### Install from a release
+
+On macOS or glibc Linux (x86_64 or ARM64), run the installer from a checkout:
+
+```sh
+sh scripts/install.sh
+```
+
+The script downloads the latest release, verifies its SHA-256 checksum, and installs `aps` to `~/.local/bin`. Add that directory to your `PATH` if needed. Set `APS_VERSION=v0.1.0` to install a specific release or `APS_INSTALL_DIR` to choose another directory:
+
+```sh
+APS_VERSION=v0.1.0 APS_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+```
+
+For this private repository, install and authenticate [GitHub CLI](https://cli.github.com/) with `gh auth login` before running the script. Public releases can be downloaded with `curl` alone. Windows users can download the `windows-x86_64-msvc.zip` archive from the [Releases page](https://github.com/leonardoyhl/agent-provider-switch/releases), extract `aps.exe`, and add its directory to `PATH`.
+
+### Build from source
+
 ```sh
 cargo install --path .
 ```
@@ -50,3 +68,7 @@ aps codex2 session resume
 ```
 
 Alias creation uses the same keyboard form for its name and home directory (blank HOME defaults to `~/.<alias-name>`), creates that directory after confirmation, and offers to append an `aps launch <name>` shell alias to `~/.zshrc` or `~/.bashrc`. Provider add/use/list operations invoked through an alias use that alias's `CODEX_HOME`, so each home tracks its own active provider and TOML configuration. Separate homes keep Codex's own settings and sessions apart.
+
+## License
+
+Distributed under the [MIT License](LICENSE).

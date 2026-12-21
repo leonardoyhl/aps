@@ -58,8 +58,87 @@ tar -xzf "$work/$archive" -C "$work" aps
 [ -f "$work/aps" ] && [ ! -L "$work/aps" ] || fail 'archive does not contain a regular aps binary'
 mkdir -p "$install_dir"
 install -m 755 "$work/aps" "$install_dir/aps"
+
+# Pick the startup file that the user's login or interactive shell reads. The
+# installer runs in a child shell (for example, through `curl | sh`), so it
+# cannot change the caller's current PATH. Updating this file makes the change
+# apply automatically to future terminals.
+pick_profile() {
+    shell_name=${SHELL:-}
+    shell_name=${shell_name##*/}
+    case "$shell_name:$(uname -s)" in
+        zsh:Darwin) printf '%s/.zprofile\n' "$HOME" ;;
+        zsh:*) printf '%s/.zshrc\n' "$HOME" ;;
+        bash:Darwin) printf '%s/.bash_profile\n' "$HOME" ;;
+        bash:*) printf '%s/.bashrc\n' "$HOME" ;;
+        *) printf '%s/.profile\n' "$HOME" ;;
+    esac
+}
+
+configure_path() {
+    profile=$(pick_profile)
+    begin_marker='# >>> aps installer >>>'
+    end_marker='# <<< aps installer <<<'
+
+    # Keep the generated line valid when APS_INSTALL_DIR contains shell
+    # punctuation. Newlines are rejected because they cannot represent one
+    # PATH entry safely in a startup file.
+    if printf '%s' "$install_dir" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+        fail 'APS_INSTALL_DIR cannot contain control characters'
+    fi
+    quoted_install_dir=$(printf '%s' "$install_dir" | sed "s/'/'\\\\''/g")
+    path_line="export PATH='$quoted_install_dir':\"\$PATH\""
+
+    if [ -f "$profile" ] && grep -F "$begin_marker" "$profile" >/dev/null 2>&1; then
+        if ! APS_PATH_LINE="$path_line" awk -v begin="$begin_marker" -v end="$end_marker" '
+            BEGIN { in_block = 0; inserted = 0 }
+            $0 == begin {
+                if (!inserted) {
+                    print begin
+                    print ENVIRON["APS_PATH_LINE"]
+                    print end
+                    inserted = 1
+                }
+                in_block = 1
+                next
+            }
+            $0 == end {
+                if (in_block) {
+                    in_block = 0
+                    next
+                }
+            }
+            !in_block { print }
+            END {
+                if (in_block || !inserted) exit 1
+            }
+        ' "$profile" > "$work/profile"; then
+            fail "cannot update PATH in $profile"
+        fi
+        if ! mv "$work/profile" "$profile"; then
+            fail "cannot update PATH in $profile"
+        fi
+        path_action=updated
+    elif [ -f "$profile" ] && grep -F "$path_line" "$profile" >/dev/null 2>&1; then
+        path_action=configured
+    else
+        if ! {
+            printf '\n%s\n%s\n%s\n' "$begin_marker" "$path_line" "$end_marker"
+        } >> "$profile"; then
+            fail "cannot update PATH in $profile"
+        fi
+        path_action=added
+    fi
+}
+
+configure_path
 printf 'Installed aps %s to %s/aps\n' "$version" "$install_dir"
+case "$path_action" in
+    added) printf 'Added %s to PATH in %s. Open a new terminal to use aps.\n' "$install_dir" "$profile" ;;
+    updated) printf 'Updated PATH in %s. Open a new terminal to use aps.\n' "$profile" ;;
+    configured) printf 'PATH is already configured in %s.\n' "$profile" ;;
+esac
 case :$PATH: in
     *:"$install_dir":*) ;;
-    *) printf 'Add %s to your PATH to use aps.\n' "$install_dir" ;;
+    *) printf 'To use aps in this terminal, run: . %s\n' "$profile" ;;
 esac

@@ -51,3 +51,5 @@ Optimize the Rust `aps` CLI according to the requested changes.
 32. [x] Add explicit provider import from the default Codex config, including bearer tokens and environment-key references.
 33. [x] Add `aps codex import` as the short form of provider import.
 34. [x] Bump the package to v0.1.1 and publish the release tag.
+
+35. [x] Persist the release installer’s install directory in the detected shell startup file and document PATH activation.

@@ -12,12 +12,14 @@ On macOS or glibc Linux (x86_64 or ARM64), install the latest release directly f
 curl -fsSL https://raw.githubusercontent.com/leonardoyhl/aps/main/scripts/install.sh | sh
 ```
 
-The script downloads the matching release archive, verifies its SHA-256 checksum, and installs `aps` to `~/.local/bin`. Set `APS_VERSION` to install a specific release or `APS_INSTALL_DIR` to choose another directory:
+The script downloads the matching release archive, verifies its SHA-256 checksum, installs `aps` to `~/.local/bin`, and adds that directory to your shell startup file so future terminals have `aps` on `PATH`. Set `APS_VERSION` to install a specific release or `APS_INSTALL_DIR` to choose another directory:
 
 ```sh
-APS_VERSION=v0.1.0 APS_INSTALL_DIR="$HOME/bin" \
+APS_VERSION=v0.1.1 APS_INSTALL_DIR="$HOME/bin" \
   sh -c "$(curl -fsSL https://raw.githubusercontent.com/leonardoyhl/aps/main/scripts/install.sh)"
 ```
+
+The installer chooses the startup file for your shell (`~/.zprofile` or `~/.zshrc` for zsh, `~/.bash_profile` or `~/.bashrc` for bash, and `~/.profile` as a fallback). Open a new terminal after installation. Because a script started with `curl | sh` cannot change its parent shell, run `. ~/.zprofile` (or the file reported by the installer) if you want to use `aps` in the current terminal immediately.
 
 Windows users can download the `windows-x86_64-msvc.zip` archive from the [Releases page](https://github.com/leonardoyhl/aps/releases), extract `aps.exe`, and add its directory to `PATH`.
 

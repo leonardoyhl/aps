@@ -67,7 +67,6 @@ pick_profile() {
     shell_name=${SHELL:-}
     shell_name=${shell_name##*/}
     case "$shell_name:$(uname -s)" in
-        zsh:Darwin) printf '%s/.zprofile\n' "$HOME" ;;
         zsh:*) printf '%s/.zshrc\n' "$HOME" ;;
         bash:Darwin) printf '%s/.bash_profile\n' "$HOME" ;;
         bash:*) printf '%s/.bashrc\n' "$HOME" ;;

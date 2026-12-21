@@ -19,7 +19,7 @@ APS_VERSION=v0.1.1 APS_INSTALL_DIR="$HOME/bin" \
   sh -c "$(curl -fsSL https://raw.githubusercontent.com/leonardoyhl/aps/main/scripts/install.sh)"
 ```
 
-The installer chooses the startup file for your shell (`~/.zprofile` or `~/.zshrc` for zsh, `~/.bash_profile` or `~/.bashrc` for bash, and `~/.profile` as a fallback). Open a new terminal after installation. Because a script started with `curl | sh` cannot change its parent shell, run `. ~/.zprofile` (or the file reported by the installer) if you want to use `aps` in the current terminal immediately.
+The installer chooses the startup file for your shell (`~/.zshrc` for zsh, `~/.bash_profile` or `~/.bashrc` for bash, and `~/.profile` as a fallback). Open a new terminal after installation. Because a script started with `curl | sh` cannot change its parent shell, run `. ~/.zshrc` (or the file reported by the installer) if you want to use `aps` in the current terminal immediately.
 
 Windows users can download the `windows-x86_64-msvc.zip` archive from the [Releases page](https://github.com/leonardoyhl/aps/releases), extract `aps.exe`, and add its directory to `PATH`.
 

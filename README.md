@@ -8,6 +8,8 @@ A Rust CLI that switches Codex providers, resumes Codex sessions, and launches C
 cargo install --path .
 ```
 
+By default, APS links against the system SQLite library to keep the executable smaller. To build a self-contained executable with SQLite embedded, use `cargo build --release --features bundled-sqlite` or `cargo install --path . --features bundled-sqlite`.
+
 The `codex` CLI must be available on `PATH` when launching or resuming Codex.
 
 ## Providers

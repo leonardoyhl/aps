@@ -50,6 +50,8 @@ Short forms are `aps codex add`, `aps codex list`, `aps codex remove <id>`, and 
 
 `aps codex provider import` copies providers from the default `~/.codex/config.toml` into APS. It reads direct `experimental_bearer_token` values or resolves `env_key` through the current environment, skips existing APS IDs, and never changes the Codex config.
 
+The shorter equivalent is `aps codex import`.
+
 Listed API keys show the first 6 and last 4 characters when longer than 10 characters; shorter keys are fully masked. The provider add form is keyboard driven: Tab/Up/Down move between fields, Enter advances, and Ctrl+S saves. Validation errors stay in the form so you can correct fields without losing your input; nothing is written until validation passes. Leaving ID empty derives it from an ASCII name where possible. API key text is masked while editing.
 
 ## Sessions

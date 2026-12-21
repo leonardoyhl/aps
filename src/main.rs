@@ -60,6 +60,8 @@ enum CodexCommand {
     },
     /// Short form of `provider add`.
     Add,
+    /// Short form of `provider import`.
+    Import,
     /// Short form of `provider remove`.
     Remove { provider_id: String },
     /// Short form of `provider use`.
@@ -167,6 +169,7 @@ fn dispatch(cmd: CodexCommand, store: &mut Store, home: Option<&Path>) -> Result
             provider(ProviderCommand::List { show_key }, store, home)
         }
         CodexCommand::Add => provider(ProviderCommand::Add, store, home),
+        CodexCommand::Import => provider(ProviderCommand::Import, store, home),
         CodexCommand::Remove { provider_id } => {
             provider(ProviderCommand::Remove { provider_id }, store, home)
         }

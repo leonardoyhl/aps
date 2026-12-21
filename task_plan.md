@@ -50,3 +50,4 @@ Optimize the Rust `aps` CLI according to the requested changes.
 31. [x] Update the public repository identity to `leonardoyhl/aps` and simplify installation to a direct GitHub shell command.
 32. [x] Add explicit provider import from the default Codex config, including bearer tokens and environment-key references.
 33. [x] Add `aps codex import` as the short form of provider import.
+34. [x] Bump the package to v0.1.1 and publish the release tag.

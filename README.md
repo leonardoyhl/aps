@@ -6,19 +6,20 @@ A Rust CLI that switches Codex providers, resumes Codex sessions, and launches C
 
 ### Install from a release
 
-On macOS or glibc Linux (x86_64 or ARM64), run the installer from a checkout:
+On macOS or glibc Linux (x86_64 or ARM64), install the latest release directly from GitHub:
 
 ```sh
-sh scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/leonardoyhl/aps/main/scripts/install.sh | sh
 ```
 
-The script downloads the latest release, verifies its SHA-256 checksum, and installs `aps` to `~/.local/bin`. Add that directory to your `PATH` if needed. Set `APS_VERSION=v0.1.0` to install a specific release or `APS_INSTALL_DIR` to choose another directory:
+The script downloads the matching release archive, verifies its SHA-256 checksum, and installs `aps` to `~/.local/bin`. Set `APS_VERSION` to install a specific release or `APS_INSTALL_DIR` to choose another directory:
 
 ```sh
-APS_VERSION=v0.1.0 APS_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+APS_VERSION=v0.1.0 APS_INSTALL_DIR="$HOME/bin" \
+  sh -c "$(curl -fsSL https://raw.githubusercontent.com/leonardoyhl/aps/main/scripts/install.sh)"
 ```
 
-For this private repository, install and authenticate [GitHub CLI](https://cli.github.com/) with `gh auth login` before running the script. Public releases can be downloaded with `curl` alone. Windows users can download the `windows-x86_64-msvc.zip` archive from the [Releases page](https://github.com/leonardoyhl/agent-provider-switch/releases), extract `aps.exe`, and add its directory to `PATH`.
+Windows users can download the `windows-x86_64-msvc.zip` archive from the [Releases page](https://github.com/leonardoyhl/aps/releases), extract `aps.exe`, and add its directory to `PATH`.
 
 ### Build from source
 

@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Agent Provider Switch CLI for Codex"
 license = "MIT"
+repository = "https://github.com/leonardoyhl/aps"
 
 [dependencies]
 anyhow = "1"

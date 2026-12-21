@@ -39,6 +39,7 @@ The `codex` CLI must be available on `PATH` when launching or resuming Codex.
 
 ```sh
 aps codex provider add
+aps codex provider import
 aps codex provider list
 aps codex provider remove <id>
 aps codex provider use            # interactive selection
@@ -46,6 +47,8 @@ aps codex provider use <id>
 ```
 
 Short forms are `aps codex add`, `aps codex list`, `aps codex remove <id>`, and `aps codex use [id]`. APS records providers and aliases in `~/.aps/config.json`; Codex's own provider configuration and active-provider selection are written to the applicable `CODEX_HOME/config.toml`. `provider add` adds the provider's name and base URL there, and `provider use` also sets `model_provider` and writes the API key to `model_providers.<id>.experimental_bearer_token`. Existing Codex TOML settings and comments are preserved. Provider listing masks API keys by default and marks the provider selected in that Codex home with `*`. Use `aps codex list --show-key` or `aps codex provider list --show-key` to display full keys. On Unix the APS config file is restricted to the current user.
+
+`aps codex provider import` copies providers from the default `~/.codex/config.toml` into APS. It reads direct `experimental_bearer_token` values or resolves `env_key` through the current environment, skips existing APS IDs, and never changes the Codex config.
 
 Listed API keys show the first 6 and last 4 characters when longer than 10 characters; shorter keys are fully masked. The provider add form is keyboard driven: Tab/Up/Down move between fields, Enter advances, and Ctrl+S saves. Validation errors stay in the form so you can correct fields without losing your input; nothing is written until validation passes. Leaving ID empty derives it from an ASCII name where possible. API key text is masked while editing.
 

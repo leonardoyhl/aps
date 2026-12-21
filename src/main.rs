@@ -70,6 +70,8 @@ enum CodexCommand {
 #[derive(Subcommand)]
 enum ProviderCommand {
     Add,
+    /// Import providers configured in the default Codex config.toml.
+    Import,
     List {
         /// Show complete API keys.
         #[arg(long)]
@@ -204,6 +206,7 @@ fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Res
             println!("Provider added to APS and Codex config.");
             Ok(0)
         }
+        ProviderCommand::Import => import_codex_providers(store),
         ProviderCommand::List { show_key } => {
             let providers: Vec<_> = store
                 .providers
@@ -307,6 +310,94 @@ fn provider(cmd: ProviderCommand, store: &mut Store, home: Option<&Path>) -> Res
             Ok(0)
         }
     }
+}
+
+fn import_codex_providers(store: &mut Store) -> Result<u8> {
+    let path = codex_config_path(None)?;
+    if !path.exists() {
+        bail!("Codex default config does not exist: {}", path.display());
+    }
+    let doc = read_codex_config(None)?;
+    let Some(providers) = doc.get("model_providers").and_then(Item::as_table) else {
+        bail!(
+            "Codex config has no `[model_providers]` table: {}",
+            path.display()
+        );
+    };
+    let mut imported = 0usize;
+    let mut skipped = 0usize;
+    for (id, item) in providers.iter() {
+        let Some(section) = item.as_table() else {
+            println!("Skipped {id}: provider configuration is not a TOML table");
+            skipped += 1;
+            continue;
+        };
+        if store
+            .providers
+            .iter()
+            .any(|provider| provider.agent == "codex" && provider.id == id)
+        {
+            println!("Skipped {id}: provider already exists in APS");
+            skipped += 1;
+            continue;
+        }
+        if let Err(error) = validate_id(id) {
+            println!("Skipped {id}: {error}");
+            skipped += 1;
+            continue;
+        }
+        let Some(base_url) = section.get("base_url").and_then(Item::as_str) else {
+            println!("Skipped {id}: missing `base_url`");
+            skipped += 1;
+            continue;
+        };
+        let name = section
+            .get("name")
+            .and_then(Item::as_str)
+            .unwrap_or(id)
+            .to_string();
+        let api_key = section
+            .get("experimental_bearer_token")
+            .and_then(Item::as_str)
+            .map(str::to_string)
+            .or_else(|| {
+                section
+                    .get("env_key")
+                    .and_then(Item::as_str)
+                    .and_then(|key_name| env::var(key_name).ok())
+            });
+        let Some(api_key) = api_key.filter(|key| !key.is_empty()) else {
+            println!("Skipped {id}: no API key in `experimental_bearer_token` or its `env_key`");
+            skipped += 1;
+            continue;
+        };
+        store.providers.push(Provider {
+            agent: "codex".to_string(),
+            id: id.to_string(),
+            name,
+            base_url: base_url.to_string(),
+            api_key,
+            extra: BTreeMap::new(),
+        });
+        imported += 1;
+    }
+    if imported > 0 {
+        if let Err(error) = save_store(store) {
+            store.providers.truncate(store.providers.len() - imported);
+            return Err(error);
+        }
+    }
+    println!(
+        "Imported {imported} Codex provider{} from {}{}",
+        if imported == 1 { "" } else { "s" },
+        path.display(),
+        if skipped > 0 {
+            format!(" ({skipped} skipped)")
+        } else {
+            String::new()
+        }
+    );
+    Ok(0)
 }
 
 fn build_codex_provider(values: &[String], store: &Store, home: Option<&Path>) -> Result<Provider> {

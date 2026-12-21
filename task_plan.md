@@ -48,3 +48,4 @@ Optimize the Rust `aps` CLI according to the requested changes.
 29. [x] Use readable OS/architecture/ABI names for release archives and omit the `v` prefix from filenames.
 30. [x] Add MIT license, include it in release archives, and document the checksum-verifying shell installer.
 31. [x] Update the public repository identity to `leonardoyhl/aps` and simplify installation to a direct GitHub shell command.
+32. [x] Add explicit provider import from the default Codex config, including bearer tokens and environment-key references.

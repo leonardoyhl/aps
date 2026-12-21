@@ -42,4 +42,5 @@ Optimize the Rust `aps` CLI according to the requested changes.
 23. [x] Mask API keys in provider listings by default and add `--show-key` to reveal them explicitly.
 24. [x] Validate alias forms before closing, retaining input and showing errors by the save actions.
 25. [x] Support Ctrl+C cancellation and render form validation errors in red.
-26. [x] Reduce default release size by linking system SQLite; retain a bundled SQLite feature for self-contained builds.
+26. [x] Keep bundled SQLite as the default and offer a smaller system-SQLite `slim` build mode.
+27. [x] Keep panic unwinding enabled so TUI terminal cleanup runs during panics.

@@ -13,6 +13,9 @@ use std::{
 use toml_edit::{DocumentMut, Item, Table, value};
 use unicode_width::UnicodeWidthStr;
 
+#[cfg(all(feature = "slim", feature = "bundled-sqlite"))]
+compile_error!("build slim mode with `--no-default-features --features slim`");
+
 #[derive(Parser)]
 #[command(name = "aps", version, about = "Agent Provider Switch for Codex")]
 struct Cli {

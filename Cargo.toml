@@ -17,12 +17,12 @@ unicode-width = "0.2"
 toml_edit = "0.22"
 
 [features]
-default = []
+default = ["bundled-sqlite"]
 bundled-sqlite = ["rusqlite/bundled"]
+slim = []
 
 [profile.release]
 opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
-panic = "abort"

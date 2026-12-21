@@ -8,7 +8,7 @@ A Rust CLI that switches Codex providers, resumes Codex sessions, and launches C
 cargo install --path .
 ```
 
-By default, APS links against the system SQLite library to keep the executable smaller. To build a self-contained executable with SQLite embedded, use `cargo build --release --features bundled-sqlite` or `cargo install --path . --features bundled-sqlite`.
+The default build embeds SQLite and is self-contained. To reduce executable size by linking against the system SQLite library, build with `cargo build --release --no-default-features --features slim` or install with `cargo install --path . --no-default-features --features slim`. Slim builds require SQLite to be installed on the build and target systems.
 
 The `codex` CLI must be available on `PATH` when launching or resuming Codex.
 
